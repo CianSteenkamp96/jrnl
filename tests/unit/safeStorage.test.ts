@@ -72,3 +72,18 @@ test('going to the background while a value is still being written takes that va
   written();
   await writing;
 });
+test('what did not reach the second place before the app was killed gets there after the next start', async () => {
+  copy.data.set('lock', 'null');
+  main.data.set('lock', '"password"');
+  await storage.get('lock');
+  await storage.flush();
+  expect(copy.data.get('lock')).toBe('"password"');
+});
+test('reading while a newer value is being saved does not bring the old one back', async () => {
+  main.data.set('journal', '"old"');
+  const reading = storage.get('journal');
+  await storage.set('journal', 'new');
+  await reading;
+  await storage.flush();
+  expect(copy.data.get('journal')).toBe('"new"');
+});
