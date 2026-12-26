@@ -1,0 +1,102 @@
+// The Android side of the app. Each interface here is a small Java class in android/app/src/main/java.
+// In a browser, which is only used for development, `native` is null.
+
+import { App } from '@capacitor/app';
+import { Capacitor, type PluginListenerHandle, registerPlugin } from '@capacitor/core';
+import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
+import { Share } from '@capacitor/share';
+
+type Listen<Events> = {
+  addListener<K extends keyof Events & string>(
+    name: K,
+    fn: (event: Events[K]) => void,
+  ): Promise<PluginListenerHandle>;
+};
+
+/** Dictation.java. Listens until stop(), through pauses. */
+export interface DictationPlugin
+  extends Listen<{
+    words: { text: string; final: boolean };
+    /** `online`: the sound goes to Google, because the phone cannot do this language by itself. */
+    state: { listening: boolean; online: boolean };
+    problem: { code: 'PERMISSION' | 'OFFLINE' | 'LANGUAGE' | 'BUSY' | 'FAILED' };
+  }> {
+  info(): Promise<{ available: boolean; auto: boolean }>;
+  start(options: { language: string; choices: string[] }): Promise<void>;
+  stop(): Promise<void>;
+  /** Can the phone do this language by itself? */
+  offline(options: { language: string }): Promise<{ state: 'ready' | 'download' | 'busy' | 'no' }>;
+  download(options: { language: string }): Promise<void>;
+}
+/** DriveAuth.java. Rejects with code TAP when Google wants the person to confirm. */
+export interface DriveAuthPlugin {
+  authorize(options: { email: string | null; interactive: boolean }): Promise<{ token: string }>;
+  clear(options: { token: string }): Promise<void>;
+}
+/** Guard.java: the fingerprint, and hiding the app in the list of recent apps. */
+export interface GuardPlugin {
+  available(): Promise<{ fingerprint: boolean }>;
+  /** Trust the fingerprints that are on the phone now. */
+  trust(): Promise<void>;
+  /** Rejects with code CHANGED when fingerprints were added since trust(), or CANCELLED. */
+  check(): Promise<void>;
+  hide(options: { on: boolean }): Promise<void>;
+}
+/** SharedText.java: text that another app shared with JRNL. */
+export interface SharedTextPlugin extends Listen<{ shared: Record<string, never> }> {
+  /** Hands the text over once. */
+  take(): Promise<{ title?: string; text?: string }>;
+}
+/** Updater.java. Android closes the app when it works, so install() then never resolves. */
+export interface UpdaterPlugin extends Listen<{ progress: { percent: number } }> {
+  install(options: { url: string }): Promise<void>;
+}
+
+export interface Native {
+  dictation: DictationPlugin;
+  driveAuth: DriveAuthPlugin;
+  guard: GuardPlugin;
+  sharedText: SharedTextPlugin;
+  updater: UpdaterPlugin;
+  /** Fires when the app is left and when the person comes back. */
+  onActive(fn: (active: boolean) => void): void;
+  onBack(fn: () => void): void;
+  minimize(): void;
+}
+
+export const native: Native | null = Capacitor.isNativePlatform()
+  ? {
+      dictation: registerPlugin<DictationPlugin>('Dictation'),
+      driveAuth: registerPlugin<DriveAuthPlugin>('DriveAuth'),
+      guard: registerPlugin<GuardPlugin>('Guard'),
+      sharedText: registerPlugin<SharedTextPlugin>('SharedText'),
+      updater: registerPlugin<UpdaterPlugin>('Updater'),
+      onActive: (fn) => {
+        App.addListener('resume', () => fn(true));
+        App.addListener('pause', () => fn(false));
+      },
+      onBack: (fn) => void App.addListener('backButton', fn),
+      minimize: () => void App.minimizeApp(),
+    }
+  : null;
+
+export const errorCode = (e: unknown): string => (e as { code?: string } | null)?.code ?? '';
+
+/** Hand a text file to the person: Android's share menu, or a download in a browser. */
+export async function giveFile(name: string, data: string): Promise<void> {
+  if (native) {
+    const { uri } = await Filesystem.writeFile({
+      path: name,
+      data,
+      directory: Directory.Cache,
+      encoding: Encoding.UTF8,
+    });
+    await Share.share({ title: name, files: [uri] }).catch(() => {}); // closing the menu counts as an error
+    return;
+  }
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([data], { type: 'application/json' }));
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+}

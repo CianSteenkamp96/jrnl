@@ -1,0 +1,120 @@
+import { EntryDraft } from '../../app/entryDraft';
+import { type DateText, isDate, longDate } from '../../domain/dates';
+import { chapterById, restore } from '../../domain/journal';
+import { dictationBar } from '../dictationBar';
+import { button, h, iconButton } from '../dom';
+import { bar } from '../parts';
+import type { MakeScreen, Ui } from '../ui';
+
+const SAVE_AFTER = 500;
+
+const binned = (ui: Ui, binId: string) =>
+  ui.toast('The entry is in the bin.', {
+    label: 'Undo',
+    run: () => void ui.services.store.change((doc, now) => restore(doc, binId, now)),
+  });
+
+/** Writing in one entry. `at` stays the same object while the app is locked, so that writing goes on where it was. */
+export const entryScreen =
+  (at: { chapterId: string; date: DateText; add: boolean }): MakeScreen =>
+  (ui) => {
+    const { store } = ui.services;
+    let binId = '';
+    const draft = new EntryDraft(store, at, () => {
+      binId = ui.newId();
+      return binId;
+    });
+    const chapter = chapterById(store.journal, at.chapterId);
+
+    const text = h('textarea', {
+      'aria-label': 'Entry',
+      placeholder: 'Write or dictate…',
+      autocapitalize: 'sentences',
+      on: { input: () => typed() },
+    });
+    const show = () => {
+      if (text.value !== draft.text) text.value = draft.text;
+      dateText.textContent = longDate(draft.date, ui.today());
+      date.value = draft.date;
+    };
+    let timer = 0;
+    const save = () => {
+      clearTimeout(timer);
+      void draft.save();
+    };
+    const typed = () => {
+      draft.text = text.value;
+      clearTimeout(timer);
+      timer = window.setTimeout(save, SAVE_AFTER);
+    };
+
+    const dateText = h('span');
+    const date = h('input', {
+      type: 'date',
+      'aria-label': 'Date',
+      max: ui.today(),
+      on: {
+        click: () => date.showPicker?.(),
+        change: async () => {
+          if (!isDate(date.value) || date.value === draft.date) return show();
+          const result = await draft.moveTo(date.value);
+          at.date = draft.date;
+          show();
+          if (result === 'joined') ui.toast('That day already had an entry, so they are together now.');
+        },
+      },
+    });
+    const remove = async () => {
+      clearTimeout(timer);
+      dictation.leave();
+      draft.text = text.value;
+      const had = draft.text.trim() !== '';
+      const id = await draft.delete();
+      text.value = '';
+      ui.back();
+      if (had) binned(ui, id);
+    };
+
+    const dictation = dictationBar(ui, text, typed);
+    show();
+    const el = h(
+      'div',
+      { class: `screen paper c-${chapter?.color ?? 'grey'}` },
+      bar(ui, chapter?.title ?? '', iconButton('bin', 'Delete entry', remove), button('Done', ui.back)),
+      h('label', { class: 'date' }, dateText, date),
+      text,
+      dictation.el,
+    );
+    queueMicrotask(() => {
+      text.focus({ preventScroll: true });
+      text.setSelectionRange(text.value.length, text.value.length);
+      text.scrollTop = text.scrollHeight;
+    });
+
+    return {
+      el,
+      changed: () => {
+        draft.text = text.value;
+        if (!draft.refresh()) return;
+        const fromEnd = text.value.length - text.selectionStart;
+        show();
+        const cursor = Math.max(0, text.value.length - fromEnd);
+        text.setSelectionRange(cursor, cursor);
+      },
+      pause: () => {
+        dictation.leave();
+        draft.text = text.value;
+        save();
+      },
+      leave: () => {
+        clearTimeout(timer);
+        dictation.leave();
+        draft.text = text.value;
+        const before = draft.text;
+        void draft.finish().then((result) => {
+          if (result === 'binned') binned(ui, binId);
+        });
+        if (before.trim()) at.add = false;
+      },
+    };
+  };

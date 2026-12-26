@@ -45,6 +45,11 @@ export class DriveApi implements DriveFiles {
     throw new DriveError('failed', `Google Drive gave an error (${res.status}).`);
   }
 
+  /** Ask for access again next time, for instance because another account is used now. */
+  forgetAccess() {
+    this.current = null;
+  }
+
   async email(): Promise<string> {
     const res = await this.call('https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)');
     return (await res.json()).user.emailAddress;

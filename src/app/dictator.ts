@@ -1,0 +1,53 @@
+export type SpeechProblem = 'PERMISSION' | 'OFFLINE' | 'LANGUAGE' | 'BUSY' | 'FAILED';
+export interface SpeechState {
+  listening: boolean;
+  online: boolean;
+}
+/** What listens on the phone. */
+export interface Recogniser {
+  start(options: { language: string; choices: string[] }): Promise<void>;
+  stop(): Promise<void>;
+  addListener(name: 'words', fn: (e: { text: string; final: boolean }) => void): unknown;
+  addListener(name: 'state', fn: (e: SpeechState) => void): unknown;
+  addListener(name: 'problem', fn: (e: { code: SpeechProblem }) => void): unknown;
+}
+export interface Hearer {
+  words(text: string, final: boolean): void;
+  state(state: SpeechState): void;
+  problem(code: SpeechProblem): void;
+}
+
+/** Passes what the phone hears to whichever field is listening now, and to no other. */
+export class Dictator {
+  state: SpeechState = { listening: false, online: false };
+  private hearer: Hearer | null = null;
+
+  constructor(private readonly recogniser: Recogniser) {
+    recogniser.addListener('words', ({ text, final }) => this.hearer?.words(text, final));
+    recogniser.addListener('problem', ({ code }) => this.hearer?.problem(code));
+    recogniser.addListener('state', (state) => {
+      this.state = state;
+      this.hearer?.state(state);
+    });
+  }
+
+  /** Also used to go on in another language; the phone then stops the old one itself. */
+  async start(hearer: Hearer, options: { language: string; choices: string[] }): Promise<void> {
+    this.hearer = hearer;
+    try {
+      await this.recogniser.start(options);
+    } catch {
+      hearer.problem('FAILED');
+    }
+  }
+  /** The last words may still come in after this. */
+  stop(): Promise<void> {
+    return this.recogniser.stop();
+  }
+  /** The field is going away: stop, and hear nothing more. */
+  leave() {
+    this.hearer = null;
+    if (this.state.listening) void this.stop();
+    this.state = { listening: false, online: false };
+  }
+}

@@ -1,0 +1,160 @@
+import type { AppLock } from '../app/appLock';
+import type { Dictator } from '../app/dictator';
+import type { DriveSync } from '../app/driveSync';
+import type { JournalStore } from '../app/journalStore';
+import type { Clock } from '../app/ports';
+import type { Settings } from '../app/settings';
+import type { Updates } from '../app/updates';
+import { toDate } from '../domain/dates';
+import type { Account } from '../platform/account';
+import type { Native } from '../platform/native';
+import { h } from './dom';
+
+/** Everything the screens can use. Put together once, in main.ts. */
+export interface Services {
+  clock: Clock;
+  store: JournalStore;
+  settings: Settings;
+  lock: AppLock;
+  sync: DriveSync;
+  account: Account;
+  updates: Updates;
+  dictator: Dictator | null;
+  native: Native | null;
+}
+
+export interface Screen {
+  el: HTMLElement;
+  /** Something changed outside the screen. Without this, the screen is simply drawn again. */
+  changed?(): void;
+  /** The app is being left; it may never come back. */
+  pause?(): void;
+  /** The screen is going away. */
+  leave?(): void;
+}
+export type MakeScreen = (ui: Ui) => Screen;
+interface Place {
+  make: MakeScreen;
+  scroll: number | null;
+}
+
+/** Shows one screen at a time and remembers the way back. */
+export class Ui {
+  private readonly main = h('main');
+  private readonly shade = h('div', { class: 'shade', hidden: true });
+  private readonly status = h('div', { class: 'toast', role: 'status' });
+  private places: Place[];
+  private screen: Screen | null = null;
+  private covered = false;
+  private toastTimer = 0;
+
+  constructor(
+    root: HTMLElement,
+    readonly services: Services,
+    home: MakeScreen,
+  ) {
+    this.places = [{ make: home, scroll: null }];
+    this.shade.addEventListener('click', (e) => e.target === this.shade && this.closeSheet());
+    root.append(this.main, this.shade, this.status);
+    this.draw();
+  }
+
+  today = () => toDate(new Date(this.services.clock.now()));
+  now = () => this.services.clock.now();
+  newId = () => crypto.randomUUID();
+
+  // ---------- going around
+
+  private get place() {
+    return this.places.at(-1) as Place;
+  }
+  private get scroller() {
+    return this.main.querySelector<HTMLElement>('.body');
+  }
+  private draw() {
+    this.screen = this.place.make(this);
+    this.main.replaceChildren(this.screen.el);
+    const { scroller } = this;
+    if (!scroller) return;
+    const atEnd = scroller.dataset.start === 'end';
+    scroller.scrollTop = this.place.scroll ?? (atEnd ? scroller.scrollHeight : 0);
+  }
+  private away() {
+    this.place.scroll = this.scroller?.scrollTop ?? null;
+    this.closeSheet();
+    const old = this.screen;
+    this.screen = null; // so that what leave() changes does not draw it again
+    old?.leave?.();
+  }
+  open(make: MakeScreen) {
+    this.away();
+    this.places.push({ make, scroll: null });
+    this.draw();
+  }
+  /** Go to a screen as if coming straight from home. */
+  openFromHome(make: MakeScreen) {
+    this.away();
+    this.places = [this.places[0] as Place, { make, scroll: null }];
+    this.draw();
+  }
+  back = () => {
+    if (!this.shade.hidden) return this.closeSheet();
+    if (this.covered || this.places.length === 1) return this.services.native?.minimize();
+    this.away();
+    this.places.pop();
+    this.draw();
+  };
+  /** Something changed: show it. */
+  refresh = () => {
+    if (this.covered || !this.screen) return;
+    if (this.screen.changed) return this.screen.changed();
+    this.place.scroll = this.scroller?.scrollTop ?? null;
+    this.draw();
+  };
+  pause() {
+    this.screen?.pause?.();
+  }
+
+  /** Take everything off the screen and show only this, until uncover(). */
+  cover(make: MakeScreen) {
+    if (!this.covered) this.away();
+    this.covered = true;
+    this.toast('');
+    this.main.replaceChildren(make(this).el);
+  }
+  uncover() {
+    if (!this.covered) return;
+    this.covered = false;
+    this.draw();
+  }
+
+  // ---------- on top of the screen
+
+  sheet(title: string, ...content: Parameters<typeof h>[2][]) {
+    this.shade.replaceChildren(
+      h(
+        'div',
+        { class: 'sheet', role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
+        h('h2', {}, title),
+        content,
+      ),
+    );
+    this.shade.hidden = false;
+    this.main.inert = true;
+  }
+  closeSheet() {
+    this.shade.hidden = true;
+    this.shade.replaceChildren();
+    this.main.inert = false;
+  }
+  toast(text: string, action?: { label: string; run: () => void }) {
+    clearTimeout(this.toastTimer);
+    const run = () => {
+      this.toast('');
+      action?.run();
+    };
+    const act = action && h('button', { type: 'button', on: { click: run } }, action.label);
+    this.status.replaceChildren(...(text ? [h('div', {}, h('span', {}, text), act)] : []));
+    if (text) this.toastTimer = window.setTimeout(() => this.toast(''), action ? 8000 : 5000);
+  }
+}

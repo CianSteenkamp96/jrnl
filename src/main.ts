@@ -1,0 +1,109 @@
+// Puts the app together: the real clock, disk, Drive and Android behind the screens.
+
+import { AppLock } from './app/appLock';
+import { Dictator } from './app/dictator';
+import { DriveSync } from './app/driveSync';
+import { JournalStore } from './app/journalStore';
+import { Settings } from './app/settings';
+import { Updates } from './app/updates';
+import { Account } from './platform/account';
+import { openStorage } from './platform/idbStorage';
+import { native } from './platform/native';
+import { homeScreen } from './ui/screens/home';
+import { importScreen, newImport } from './ui/screens/import';
+import { lockScreen } from './ui/screens/lock';
+import { Ui } from './ui/ui';
+
+const LATEST = 'https://api.github.com/repos/CianSteenkamp96/jrnl/releases/latest';
+const SYNC_AFTER = 10_000;
+
+async function start(root: HTMLElement) {
+  const clock = { now: () => Date.now() };
+  const storage = await openStorage();
+  const [store, lock, settings] = await Promise.all([
+    JournalStore.open(storage, clock),
+    AppLock.open(storage, clock),
+    Settings.open(storage, navigator.language),
+  ]);
+  const account = new Account(native?.driveAuth ?? null, settings, store);
+  const sync = new DriveSync(store, account.drive, clock, settings.get('lastSync'), (state) => {
+    if (state.status === 'idle' && account.email) void settings.set({ lastSync: state.lastSync });
+    ui.refresh();
+  });
+  const latestTag = async () => {
+    const res = await fetch(LATEST);
+    if (!res.ok) throw new Error(`GitHub gave an error (${res.status}).`);
+    return (await res.json()).tag_name;
+  };
+  const updates = new Updates(__APP_VERSION__, latestTag, storage, clock);
+  const dictator = native && new Dictator(native.dictation);
+  const ui = new Ui(
+    root,
+    { clock, store, settings, lock, sync, account, updates, dictator, native },
+    homeScreen,
+  );
+
+  // ---------- the lock
+  const showLock = () =>
+    ui.cover(
+      lockScreen(() => {
+        ui.uncover();
+        void takeShared();
+      }),
+    );
+  if (lock.locked) showLock();
+  void native?.guard.hide({ on: lock.isOn });
+
+  // ---------- backing up, a moment after the last change
+  let syncTimer = 0;
+  const backUp = () => {
+    clearTimeout(syncTimer);
+    if (account.email && navigator.onLine) void sync.run();
+  };
+  store.subscribe(() => {
+    ui.refresh();
+    if (store.journal === store.base) return;
+    clearTimeout(syncTimer);
+    syncTimer = window.setTimeout(backUp, SYNC_AFTER);
+  });
+  window.addEventListener('online', backUp);
+
+  // ---------- text shared from another app
+  const takeShared = async () => {
+    if (!native || lock.locked) return;
+    const { title, text } = await native.sharedText.take();
+    if (text) ui.openFromHome(importScreen(newImport(title, text)));
+  };
+  await native?.sharedText.addListener('shared', () => void takeShared());
+
+  // ---------- leaving and coming back
+  native?.onBack(ui.back);
+  const active = (here: boolean) => {
+    if (!here) {
+      ui.pause();
+      lock.left();
+    } else lock.returned();
+    if (lock.locked) return showLock();
+    if (!here) return;
+    ui.refresh(); // it may be another day by now
+    backUp();
+  };
+  if (native) native.onActive(active);
+  else document.addEventListener('visibilitychange', () => active(!document.hidden));
+
+  window.addEventListener('unhandledrejection', (e) => {
+    e.preventDefault();
+    console.error(e.reason);
+    ui.toast('Something could not be saved. Is there space left on the phone?');
+  });
+  await takeShared();
+  backUp();
+}
+
+const root = document.querySelector<HTMLElement>('#app');
+if (root) {
+  start(root).catch((e) => {
+    console.error(e);
+    root.textContent = `JRNL could not open your journal. Nothing was changed. (${e instanceof Error ? e.message : e})`;
+  });
+}

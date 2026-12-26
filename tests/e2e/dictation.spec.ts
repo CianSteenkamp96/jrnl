@@ -1,0 +1,66 @@
+import { expect, test } from './phone';
+
+test.beforeEach(async ({ phone }) => {
+  await phone.newChapter('Garden');
+  await phone.tap('Write today');
+});
+
+test('spoken words appear at the cursor and are saved', async ({ phone, page }) => {
+  await phone.tap('Dictate');
+  expect(await phone.calls('Dictation.start')).toEqual([
+    { language: 'en-GB', choices: ['en-GB', 'af-ZA', 'nl-NL'] },
+  ]);
+  await phone.emit('Dictation', 'state', { listening: true, online: false });
+  await phone.emit('Dictation', 'words', { text: 'this morning', final: false });
+  await expect(phone.field('Entry')).toHaveValue('This morning');
+  await phone.emit('Dictation', 'words', { text: 'this morning was cold.', final: true });
+  await phone.emit('Dictation', 'words', { text: 'the sun came through', final: true });
+  await expect(phone.field('Entry')).toHaveValue('This morning was cold. The sun came through');
+  await phone.tap('Stop dictating');
+  expect(await phone.calls('Dictation.stop')).toHaveLength(1);
+  await phone.emit('Dictation', 'state', { listening: false, online: false });
+  await phone.tap('Done');
+  await expect(page.locator('.entry')).toContainText('The sun came through');
+});
+
+test('the language can be switched and is remembered', async ({ phone, page }) => {
+  await page.getByRole('radio', { name: 'Afrikaans' }).click();
+  await phone.tap('Done');
+  await phone.tap('Write today');
+  await expect(page.getByRole('radio', { name: 'Afrikaans' })).toBeChecked();
+  await phone.tap('Dictate');
+  expect((await phone.calls('Dictation.start'))[0]).toMatchObject({ language: 'af-ZA' });
+});
+
+test('switching the language while speaking goes on in the new one', async ({ phone, page }) => {
+  await phone.tap('Dictate');
+  await phone.emit('Dictation', 'state', { listening: true, online: false });
+  await page.getByRole('radio', { name: 'Nederlands' }).click();
+  await expect
+    .poll(async () => (await phone.calls('Dictation.start')).at(-1))
+    .toMatchObject({ language: 'nl-NL' });
+});
+
+test('shows when the sound goes to Google', async ({ phone, page }) => {
+  await phone.tap('Dictate');
+  await phone.emit('Dictation', 'state', { listening: true, online: true });
+  await expect(page.getByText('Listening, through Google')).toBeVisible();
+});
+
+test('explains what is wrong when it cannot listen', async ({ phone, page }) => {
+  await phone.tap('Dictate');
+  await phone.emit('Dictation', 'state', { listening: true, online: false });
+  await phone.emit('Dictation', 'problem', { code: 'PERMISSION' });
+  await phone.emit('Dictation', 'state', { listening: false, online: false });
+  await expect(page.getByRole('status')).toContainText('microphone');
+  await expect(phone.button('Dictate')).toBeVisible();
+});
+
+test('leaving the entry stops listening', async ({ phone }) => {
+  await phone.tap('Dictate');
+  await phone.emit('Dictation', 'state', { listening: true, online: false });
+  await phone.emit('Dictation', 'words', { text: 'half a sentence', final: false });
+  await phone.tap('Done');
+  expect(await phone.calls('Dictation.stop')).toHaveLength(1);
+  await expect(phone.button(/Half a sentence/)).toBeVisible();
+});
