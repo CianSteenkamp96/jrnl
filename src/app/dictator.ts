@@ -21,11 +21,14 @@ export interface Hearer {
 export class Dictator {
   state: SpeechState = { listening: false, online: false };
   private hearer: Hearer | null = null;
+  private asked = false;
 
   constructor(private readonly recogniser: Recogniser) {
     recogniser.addListener('words', ({ text, final }) => this.hearer?.words(text, final));
     recogniser.addListener('problem', ({ code }) => this.hearer?.problem(code));
     recogniser.addListener('state', (state) => {
+      // It only began after the field was gone, for example because Android first asked for permission.
+      if (!this.hearer && state.listening) return void this.stop();
       this.state = state;
       this.hearer?.state(state);
     });
@@ -34,6 +37,7 @@ export class Dictator {
   /** Also used to go on in another language; the phone then stops the old one itself. */
   async start(hearer: Hearer, options: { language: string; choices: string[] }): Promise<void> {
     this.hearer = hearer;
+    this.asked = true;
     try {
       await this.recogniser.start(options);
     } catch {
@@ -47,7 +51,8 @@ export class Dictator {
   /** The field is going away: stop, and hear nothing more. */
   leave() {
     this.hearer = null;
-    if (this.state.listening) void this.stop();
+    if (this.asked) void this.stop();
+    this.asked = false;
     this.state = { listening: false, online: false };
   }
 }

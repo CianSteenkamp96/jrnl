@@ -145,3 +145,8 @@ describe('the bin', () => {
     expect(JSON.stringify(j.purgeBin(doc, 3000, 0))).not.toContain('Text');
   });
 });
+
+test('deleting a chapter counts as later than anything written in it, whatever the clocks say', () => {
+  const written = j.writeEntry(start(), 'garden', '2026-12-26', 'From a phone that is ahead', 9000);
+  expect(j.deleteChapter(written, 'garden', 5000).chapters.garden?.deletedAt).toBeGreaterThanOrEqual(9000);
+});

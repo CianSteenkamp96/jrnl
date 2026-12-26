@@ -57,3 +57,15 @@ test('a phone that cannot start says so', async () => {
   await dictator.start(h, options);
   expect(heard).toEqual(['FAILED']);
 });
+
+test('leaving before the phone started listening still stops it', async () => {
+  const { phone, dictator } = make();
+  const { heard, h } = hearer();
+  await dictator.start(h, options);
+  dictator.leave();
+  expect(phone.calls).toEqual(['start nl-NL', 'stop']);
+  phone.emit('state', { listening: true, online: true }); // it had already begun, or was waiting for permission
+  expect(phone.calls).toEqual(['start nl-NL', 'stop', 'stop']);
+  expect(dictator.state.listening).toBe(false);
+  expect(heard).toEqual([]);
+});

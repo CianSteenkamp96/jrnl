@@ -54,6 +54,7 @@ shot('2-writing');
 await tap(page, 'Done');
 await page.locator('.entry').waitFor();
 step('an entry can be written');
+console.log('    storage is kept for good:', await page.evaluate(() => navigator.storage.persisted()));
 
 // ---------- text from another app
 shell(`am start -W -n ${APP}/.MainActivity -a android.intent.action.SEND -t text/plain --es android.intent.extra.SUBJECT 'Holiday' --es android.intent.extra.TEXT '2025/01/12 Landed late.

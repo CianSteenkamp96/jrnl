@@ -83,7 +83,7 @@ describe('a sync while writing', () => {
     await has('Start.\n\nElsewhere.');
     d.refresh();
     await d.save();
-    expect(text()).toBe('Start.\n\nElsewhere.\n\nHere.');
+    expect(text()).toBe('Start.\n\nHere.\n\nElsewhere.');
   });
 
   test('our own saves are not mistaken for one', async () => {
@@ -124,4 +124,83 @@ describe('another date', () => {
     expect(d.text).toBe('First\n\n');
     expect(j.entriesOf(store.journal, 'c')).toHaveLength(1);
   });
+});
+
+describe('a sync in the middle of a sentence', () => {
+  test('does not tear it apart', async () => {
+    await has('Start.');
+    const d = draft(true);
+    d.text += 'I am hap';
+    await d.save();
+    d.text += 'py today ';
+    await has('Start.\n\nI am hap\n\nElsewhere.');
+    d.refresh();
+    expect(d.text).toBe('Start.\n\nI am happy today \n\nElsewhere.');
+  });
+  test('leaves the blank line where the person was about to write', async () => {
+    await has('Start.');
+    const d = draft(true);
+    await has('Start.\n\nElsewhere.');
+    d.refresh();
+    expect(d.text).toBe('Start.\n\nElsewhere.\n\n');
+  });
+});
+
+describe('another device deletes the chapter while its entry is open', () => {
+  const chapters = () => j.chapters(store.journal).map((c) => c.title);
+  const remove = () => store.change((doc, now) => j.deleteChapter(doc, 'c', now));
+  test('writing on brings it back', async () => {
+    const d = draft(true);
+    await remove();
+    d.text = 'A long evening of writing';
+    await d.save();
+    expect(chapters()).toEqual(['C']);
+    expect(text()).toBe('A long evening of writing');
+  });
+  test('also when it is no longer in the bin', async () => {
+    await has('Start.');
+    const d = draft(true);
+    await remove();
+    await store.change((doc, now) => j.purgeBin(doc, now, 0));
+    d.text += 'More';
+    expect(await d.finish()).toBe('kept');
+    expect(chapters()).toEqual(['C']);
+    expect(text()).toBe('Start.\n\nMore');
+  });
+  test('only having looked at it does not', async () => {
+    await has('Start.');
+    const d = draft(true);
+    await remove();
+    await d.finish();
+    expect(chapters()).toEqual([]);
+  });
+  test('giving the entry another date works too', async () => {
+    const d = draft(true);
+    d.text = 'New';
+    await remove();
+    await d.moveTo('2026-12-24');
+    expect(text('2026-12-24')).toBe('New');
+  });
+});
+
+test('another date applies at once, so that words typed during the save go to the new day', async () => {
+  await has('One');
+  const d = draft();
+  const moving = d.moveTo('2026-12-24');
+  expect(d.date).toBe('2026-12-24');
+  d.text += ' two';
+  await moving;
+  await d.save();
+  expect([text(), text('2026-12-24')]).toEqual([undefined, 'One two']);
+});
+
+test('saving does not look like a sync to a screen that follows the journal', async () => {
+  await has('Start.');
+  const d = draft(true);
+  store.subscribe(() => d.refresh());
+  d.text += 'More';
+  await d.save();
+  expect(d.text).toBe('Start.\n\nMore');
+  await d.moveTo('2026-12-24');
+  expect(d.text).toBe('Start.\n\nMore');
 });

@@ -118,3 +118,10 @@ describe('adding a note to the journal', () => {
     expect(j.entriesOf(again, 'c')).toEqual(j.entriesOf(full, 'c'));
   });
 });
+
+test('words that are only part of a sentence somewhere in the entry are still added', () => {
+  let doc = j.addChapter(j.emptyJournal(), { id: 'c', title: 'C', color: 'red' }, 1);
+  doc = j.writeEntry(doc, 'c', '2025-01-12', 'Slept badly. Not a good day.', 1);
+  const added = addNote(doc, 'c', [{ date: '2025-01-12', text: 'good day' }], 2);
+  expect(j.entriesOf(added, 'c')[0]?.text).toBe('Slept badly. Not a good day.\n\ngood day');
+});

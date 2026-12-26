@@ -46,7 +46,7 @@ The merge (`src/domain/merge.ts`) follows one rule: words are never lost.
 - Both added to the same entry: both additions are kept, oldest first.
 - Both rewrote the same entry: both versions are kept, with a line between them.
 - Edited on one side, deleted on the other: the edit wins. Writing in a chapter that was deleted elsewhere brings it back.
-- A data file that is older than the base was overwritten by a device that had missed our upload. Our version is then sent again.
+- A data file that is older than the base was overwritten by a device that had missed our upload. Our version is then sent again, together with any words in that file that we do not know.
 
 Files are found by a label that only JRNL can see, not by name or place, so the folder can be moved or renamed. A data file that JRNL cannot read is never overwritten.
 

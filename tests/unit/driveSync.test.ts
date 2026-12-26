@@ -210,3 +210,28 @@ describe('when things go wrong', () => {
     expect(drive.calls.filter((c) => c === 'list')).toHaveLength(2);
   });
 });
+
+test('two phones that upload at the same moment both keep their words', async () => {
+  const [a, b] = [await phone(), await phone()];
+  await a.chapter('g', 'Garden');
+  await a.write('g', 'Start.');
+  await a.sync.run();
+  await b.sync.run();
+  await b.write('g', 'From B.');
+  await a.write('g', 'From A.');
+  let once = true;
+  drive.hook = async (call) => {
+    if (!once || !call.startsWith('update jrnl')) return;
+    once = false;
+    await a.sync.run(); // A is done while B is still uploading
+  };
+  await b.sync.run();
+  drive.hook = () => {};
+  for (let i = 0; i < 2; i++) {
+    await a.sync.run();
+    await b.sync.run();
+  }
+  expect(a.read('g')).toContain('From A.');
+  expect(a.read('g')).toContain('From B.');
+  expect(b.read('g')).toBe(a.read('g'));
+});

@@ -59,7 +59,9 @@ export function dictationBar(
     languages.replaceChildren(
       choices('Language', options, settings.get('language'), (language) => {
         void settings.set({ language });
-        if (dictator.state.listening) start();
+        if (!dictator.state.listening) return;
+        spoken.final(''); // the other language starts a new phrase
+        start();
       }),
     );
   };

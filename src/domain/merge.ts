@@ -32,13 +32,15 @@ function mergeRecords<T extends Rec>(
   local: Record<string, T>,
   remote: Record<string, T>,
   bothChanged: (base: T | undefined, older: T, newer: T) => T,
+  /** Would words be lost if we forget this copy? */
+  hasMore: (copy: T, kept: T[]) => boolean = () => false,
 ): Record<string, T> {
   const pick = (b: T | undefined, l: T | undefined, r: T | undefined): T | undefined => {
     if (!l || !r) return l ?? r;
     if (same(l, r)) return l;
     // A copy older than the last one we saw was written by a device that had missed it.
-    if (b && l.updatedAt < b.updatedAt) return r;
-    if (b && r.updatedAt < b.updatedAt) return l;
+    if (b && l.updatedAt < b.updatedAt) return hasMore(l, [b, r]) ? bothChanged(b, l, r) : r;
+    if (b && r.updatedAt < b.updatedAt) return hasMore(r, [b, l]) ? bothChanged(b, r, l) : l;
     if (same(l, b)) return r;
     if (same(r, b)) return l;
     return bothChanged(b, ...inOrder(l, r));
@@ -88,14 +90,40 @@ function reviveChapters(merged: Journal, sides: Journal[]): Journal {
   return { ...merged, chapters };
 }
 
+/**
+ * A device that emptied its bin removed everything in a chapter, and then the chapter turned out to be
+ * in use elsewhere. Bring back what the other device still has of it.
+ */
+function reviveContents(merged: Journal, one: Journal, two: Journal): Journal {
+  const back = <T extends Rec & { chapterId: string }>(from: (doc: Journal) => Record<string, T>) =>
+    Object.fromEntries(
+      Object.entries(from(merged)).map(([id, record]) => {
+        const { chapterId } = record;
+        const emptied = one.chapters[chapterId]?.gone || two.chapters[chapterId]?.gone;
+        if (!record.gone || !emptied || merged.chapters[chapterId]?.gone) return [id, record];
+        const kept = [from(one)[id], from(two)[id]].find((r) => r && !r.gone);
+        return [id, kept ? { ...kept, updatedAt: record.updatedAt + 1 } : record];
+      }),
+    );
+  return { ...merged, entries: back((doc) => doc.entries), bin: back((doc) => doc.bin) };
+}
+
 export function merge(base: Journal | null, local: Journal, remote: Journal): Journal {
   const b = base ?? emptyJournal();
+  const inBin = (e: Entry) =>
+    [local, remote].some((doc) =>
+      Object.values(doc.bin).some(
+        (x) => x.chapterId === e.chapterId && x.date === e.date && x.text.includes(e.text),
+      ),
+    );
+  const hasMore = (e: Entry, kept: Entry[]) =>
+    !e.gone && !kept.some((k) => k.text.includes(e.text)) && !inBin(e);
   const merged: Journal = {
     chapters: mergeRecords(b.chapters, local.chapters, remote.chapters, mergeChapter),
-    entries: mergeRecords(b.entries, local.entries, remote.entries, mergeEntry),
+    entries: mergeRecords(b.entries, local.entries, remote.entries, mergeEntry, hasMore),
     bin: mergeRecords(b.bin, local.bin, remote.bin, (_, older, newer) => (older.gone ? older : newer)),
   };
-  return reviveChapters(merged, [local, remote, b]);
+  return reviveContents(reviveChapters(merged, [local, remote, b]), local, remote);
 }
 
 /** Do two copies hold the same records, whatever order they are in? */

@@ -144,7 +144,20 @@ export function editChapter(
 
 export function deleteChapter(doc: Journal, id: string, now: number): Journal {
   const old = mustHave(doc, id);
-  return putChapter(doc, { ...old, deletedAt: now, updatedAt: stamp(now, old) });
+  // Later than anything in it: a phone with a fast clock must not look as if it wrote after this.
+  const deletedAt = Math.max(now, ...entriesOf(doc, id).map((e) => e.updatedAt));
+  return putChapter(doc, { ...old, deletedAt, updatedAt: stamp(deletedAt, old) });
+}
+
+/** Make sure that a chapter that was there before can be written in, also when it was deleted since. */
+export function reopenChapter(doc: Journal, known: Chapter, now: number): Journal {
+  const old = doc.chapters[known.id];
+  if (old && isLive(old)) return doc;
+  return putChapter(doc, {
+    ...(old && !old.gone ? old : known),
+    deletedAt: null,
+    updatedAt: stamp(now, old),
+  });
 }
 
 // ---------- entries

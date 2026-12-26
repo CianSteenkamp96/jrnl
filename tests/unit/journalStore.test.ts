@@ -61,3 +61,12 @@ test('words written while a sync was busy are kept', async () => {
   expect(j.entriesOf(store.journal, 'a')[0]?.text).toBe('Meanwhile');
   expect(store.base).toEqual(fromDrive);
 });
+
+test('a change that is not possible rejects, and changes nothing', async () => {
+  const store = await open();
+  const before = store.journal;
+  await expect(
+    store.change((doc, now) => j.writeEntry(doc, 'nope', '2026-12-26', 'x', now)),
+  ).rejects.toThrow();
+  expect(store.journal).toBe(before);
+});

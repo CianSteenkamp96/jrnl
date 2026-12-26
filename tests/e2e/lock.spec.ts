@@ -1,4 +1,4 @@
-import { expect, type Phone, test } from './phone';
+import { expect, fakeDrive, type Phone, test } from './phone';
 
 async function turnOn(phone: Phone) {
   await phone.newChapter('Garden');
@@ -78,4 +78,64 @@ test('turning it off needs the password', async ({ phone, page }) => {
   await phone.tap('Turn off');
   await expect(page.getByRole('switch', { name: /App password/ })).not.toBeChecked();
   expect((await phone.calls('Guard.hide')).at(-1)).toEqual({ on: false });
+});
+
+test('sharing a note into JRNL does not get past the lock', async ({ phone, page }) => {
+  await turnOn(phone);
+  await phone.emit('App', 'pause');
+  await phone.emit('App', 'appStateChange', { isActive: false });
+  await page.clock.fastForward(61_000);
+  // Android hands over the note before it says that the app is back, and answers a little later.
+  await phone.android(() => {
+    let give = (_: unknown) => {};
+    const note = new Promise((resolve) => {
+      give = resolve;
+    });
+    let first = true;
+    window.android.answers['SharedText.take'] = () => {
+      if (!first) return {};
+      first = false;
+      return note;
+    };
+    window.android.emit('SharedText', 'shared');
+    window.android.emit('App', 'appStateChange', { isActive: true });
+    give({ title: 'Garden', text: '2025/01/12 Planted' });
+  });
+  await expect(phone.field('Password')).toBeVisible();
+  await page.waitForTimeout(100);
+  await expect(phone.heading('Import')).toHaveCount(0);
+  await phone.field('Password').fill('geheim');
+  await phone.tap('Unlock');
+  await expect(phone.heading('Import')).toBeVisible(); // and the note is not lost
+});
+
+test('the app still locks, and keeps every word, when another device deleted the open chapter', async ({
+  phone,
+  page,
+}) => {
+  const files = await fakeDrive(page);
+  await phone.android(() => {
+    window.android.answers['DriveAuth.authorize'] = () => ({ token: 't' });
+  });
+  await turnOn(phone);
+  await phone.tap(/^Sign in with Google/);
+  await expect(page.getByText(/Backed up/)).toBeVisible();
+  await phone.tap('Back');
+  await phone.tap('Write today');
+  const data = [...files.values()].find((f) => f.name === 'jrnl-data.json');
+  if (!data) throw new Error('There is no data file');
+  const there = JSON.parse(data.body);
+  for (const c of Object.values<{ deletedAt: number; updatedAt: number }>(there.journal.chapters))
+    c.deletedAt = c.updatedAt = Date.parse('2026-12-26T09:30:00Z');
+  data.body = JSON.stringify(there);
+  await phone.emit('App', 'appStateChange', { isActive: true }); // back up, and take in the deletion
+  await page.waitForTimeout(300);
+  await phone.field('Entry').pressSequentially('A whole evening');
+  await phone.away(61_000);
+  await expect(phone.field('Password')).toBeVisible();
+  await phone.field('Password').fill('geheim');
+  await phone.tap('Unlock');
+  await expect(phone.field('Entry')).toHaveValue('Secret words\n\nA whole evening');
+  await phone.tap('Done');
+  await expect(phone.heading('Garden')).toBeVisible();
 });

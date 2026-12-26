@@ -26,8 +26,8 @@ export class JournalStore {
     return store;
   }
 
-  /** Resolves once the change is on the disk. When that fails, the change stays in memory and goes along with the next save. */
-  change(fn: (doc: Journal, now: number) => Journal): Promise<void> {
+  /** The change itself happens at once; this resolves when it is on the disk. When that fails, the change stays in memory and goes along with the next save. */
+  async change(fn: (doc: Journal, now: number) => Journal): Promise<void> {
     const next = fn(this.journal, this.clock.now());
     return next === this.journal ? this.saving : this.put(next, this.base);
   }

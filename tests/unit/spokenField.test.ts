@@ -41,3 +41,12 @@ test('stopping keeps the words that were heard so far', () => {
   s.final('');
   expect(f.value).toBe('Half a sen');
 });
+
+test('text that a sync adds at the end does not disturb the phrase that is being spoken', () => {
+  const f = field('');
+  const s = new SpokenField(f);
+  s.interim('hello wor');
+  f.value += '\n\nElsewhere';
+  s.final('hello world');
+  expect(f.value).toBe('Hello world\n\nElsewhere');
+});

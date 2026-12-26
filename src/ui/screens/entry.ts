@@ -57,9 +57,13 @@ export const entryScreen =
         click: () => date.showPicker?.(),
         change: async () => {
           if (!isDate(date.value) || date.value === draft.date) return show();
-          const result = await draft.moveTo(date.value);
+          clearTimeout(timer);
+          dictation.leave();
+          draft.text = text.value;
+          const moving = draft.moveTo(date.value);
           at.date = draft.date;
           show();
+          const result = await moving;
           if (result === 'joined') ui.toast('That day already had an entry, so they are together now.');
         },
       },
@@ -96,9 +100,12 @@ export const entryScreen =
       changed: () => {
         draft.text = text.value;
         if (!draft.refresh()) return;
-        const fromEnd = text.value.length - text.selectionStart;
+        const before = text.value;
+        const { selectionStart } = text;
         show();
-        const cursor = Math.max(0, text.value.length - fromEnd);
+        // Stay in the same place in the words that were being written.
+        const added = text.value.startsWith(before) ? 0 : text.value.length - before.length;
+        const cursor = Math.max(0, selectionStart + added);
         text.setSelectionRange(cursor, cursor);
       },
       background: () => dictation.leave(),

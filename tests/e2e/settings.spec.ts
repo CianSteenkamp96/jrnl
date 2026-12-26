@@ -1,31 +1,4 @@
-import type { Page } from '@playwright/test';
-import { expect, test } from './phone';
-
-/** A small Google Drive behind the real web addresses. */
-async function fakeDrive(page: Page) {
-  const files = new Map<string, { name: string; appProperties: Record<string, string>; body: string }>();
-  await page.route('https://www.googleapis.com/**', async (route) => {
-    const request = route.request();
-    const url = new URL(request.url());
-    const id = /\/files\/([^/]+)$/.exec(url.pathname)?.[1];
-    if (url.pathname.endsWith('/about'))
-      return route.fulfill({ json: { user: { emailAddress: 'me@example.com' } } });
-    if (request.method() === 'GET' && id) return route.fulfill({ body: files.get(id)?.body ?? '' });
-    if (request.method() === 'GET') {
-      return route.fulfill({
-        json: { files: [...files].map(([k, f]) => ({ id: k, createdTime: k, ...f, body: undefined })) },
-      });
-    }
-    const data = request.postData() ?? '';
-    const parts = data.startsWith('--')
-      ? data.split(/\r\n--jrnl-[^\r]+/).map((p) => p.slice(p.indexOf('\r\n\r\n') + 4))
-      : [data, ''];
-    const key = id ?? `f${files.size + 1}`;
-    files.set(key, { ...files.get(key), ...JSON.parse(parts[0] ?? '{}'), body: parts[1] ?? '' });
-    return route.fulfill({ json: { id: key } });
-  });
-  return files;
-}
+import { expect, fakeDrive, test } from './phone';
 
 test('signing in backs up the journal, and later changes follow by themselves', async ({ phone, page }) => {
   const files = await fakeDrive(page);

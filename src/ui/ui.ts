@@ -74,6 +74,7 @@ export class Ui {
     return this.main.querySelector<HTMLElement>('.body');
   }
   private draw() {
+    if (this.covered) return; // uncover() draws it
     this.screen = this.place.make(this);
     this.main.replaceChildren(this.screen.el);
     const { scroller } = this;
@@ -82,6 +83,7 @@ export class Ui {
     scroller.scrollTop = this.place.scroll ?? (atEnd ? scroller.scrollHeight : 0);
   }
   private away() {
+    if (this.covered) return;
     this.place.scroll = this.scroller?.scrollTop ?? null;
     this.closeSheet();
     const old = this.screen;

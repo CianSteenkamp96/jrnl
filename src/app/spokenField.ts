@@ -15,6 +15,11 @@ export class SpokenField {
   /** What was heard so far of the phrase that is being spoken. */
   interim(words: string) {
     const { value, selectionStart, selectionEnd } = this.field;
+    // A sync added something at the end: the phrase goes on where it was.
+    if (this.phrase && value.startsWith(`${this.phrase.value}\n\n`)) {
+      this.phrase.after += value.slice(this.phrase.value.length);
+      this.phrase.value = value;
+    }
     // Somebody typed in between: leave that alone and carry on at the cursor.
     if (this.phrase?.value !== value) {
       this.phrase = { before: value.slice(0, selectionStart), after: value.slice(selectionEnd), value };

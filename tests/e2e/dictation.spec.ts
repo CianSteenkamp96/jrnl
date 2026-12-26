@@ -83,3 +83,12 @@ test('going to another app stops listening and keeps the words', async ({ phone 
   await expect(phone.field('Entry')).toHaveValue('Half a sentence');
   await expect(phone.button('Dictate')).toBeVisible();
 });
+
+test('another language in the middle of a sentence keeps that sentence', async ({ phone, page }) => {
+  await phone.tap('Dictate');
+  await phone.emit('Dictation', 'state', { listening: true, online: false });
+  await phone.emit('Dictation', 'words', { text: 'today I walked to the beach', final: false });
+  await page.getByRole('radio', { name: 'Nederlands' }).click();
+  await phone.emit('Dictation', 'words', { text: 'en toen', final: false });
+  await expect(phone.field('Entry')).toHaveValue('Today I walked to the beach en toen');
+});

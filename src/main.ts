@@ -69,10 +69,15 @@ async function start(root: HTMLElement) {
   window.addEventListener('online', backUp);
 
   // ---------- text shared from another app
+  let shared: { title?: string; text?: string } = {};
   const takeShared = async () => {
     if (!native || lock.locked) return;
     const { title, text } = await native.sharedText.take();
-    if (text) ui.openFromHome(importScreen(newImport(title, text)));
+    if (text) shared = { title, text };
+    if (!shared.text || lock.locked) return; // Android hands it over before we know that it is time to lock
+    const note = newImport(shared.title, shared.text);
+    shared = {};
+    ui.openFromHome(importScreen(note));
   };
   await native?.sharedText.addListener('shared', () => void takeShared());
 
@@ -81,9 +86,9 @@ async function start(root: HTMLElement) {
   native?.onPause(ui.pause);
   const active = (here: boolean) => {
     if (!here) {
+      lock.left(); // first, so that nothing can get in its way
       ui.pause();
       ui.background();
-      lock.left();
     } else lock.returned();
     if (lock.locked) return showLock();
     if (!here) return;
@@ -98,6 +103,8 @@ async function start(root: HTMLElement) {
     console.error(e.reason);
     ui.toast('Something could not be saved. Is there space left on the phone?');
   });
+  // Ask Android not to clear the journal when the phone runs out of space.
+  void navigator.storage?.persist?.();
   await takeShared();
   backUp();
 }

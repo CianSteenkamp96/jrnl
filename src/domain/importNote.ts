@@ -57,6 +57,9 @@ export function splitTitle(note: string): { title: string; text: string } {
   return { title: '', text: lines.join('\n') };
 }
 
+/** Is this text there already, as paragraphs of its own? */
+const holds = (entry: string, text: string) => `\n\n${entry}\n\n`.includes(`\n\n${text.trim()}\n\n`);
+
 /** Add imported text to a chapter. Text that is already there is not added a second time. */
 export function addNote(
   doc: Journal,
@@ -66,7 +69,7 @@ export function addNote(
 ): Journal {
   return blocks.reduce(
     (d, { date, text }) =>
-      entryOn(d, chapterId, date)?.text.includes(text.trim()) ? d : addToEntry(d, chapterId, date, text, now),
+      holds(entryOn(d, chapterId, date)?.text ?? '', text) ? d : addToEntry(d, chapterId, date, text, now),
     doc,
   );
 }

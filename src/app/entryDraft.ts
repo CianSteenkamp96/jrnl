@@ -12,6 +12,7 @@ export class EntryDraft {
   private original: string | null = null;
   /** The entry as the store has it, as far as we know. */
   private saved: string | null = null;
+  private readonly chapter: journal.Chapter | null;
 
   constructor(
     private readonly store: JournalStore,
@@ -19,6 +20,7 @@ export class EntryDraft {
     private readonly newId: () => string,
   ) {
     this.chapterId = chapterId;
+    this.chapter = journal.chapterById(store.journal, chapterId);
     this.date = date;
     this.open(add);
   }
@@ -35,15 +37,30 @@ export class EntryDraft {
   refresh(): boolean {
     const stored = this.stored();
     if (stored === this.saved || stored === null) return false;
+    const saved = this.saved ?? '';
     const mine = this.text.trimEnd();
-    this.text = mine === (this.saved ?? '') ? stored : mergeText(this.saved ?? '', stored, mine);
+    const blank = this.text.slice(mine.length);
+    if (mine === saved) this.text = stored + blank;
+    // Keep what is being written in one piece, and put what came in behind it.
+    else if (stored.startsWith(saved)) this.text = `${this.text}\n\n${stored.slice(saved.length).trim()}`;
+    else this.text = mergeText(saved, stored, mine) + blank;
     this.saved = stored;
     return true;
   }
 
+  /** The text in the journal. New words bring the chapter back when another device deleted it. */
+  private written(doc: journal.Journal, text: string, now: number): journal.Journal {
+    const live = journal.chapterById(doc, this.chapterId);
+    if (!live && (!text.trim() || text.trimEnd() === this.saved)) return doc;
+    const open = this.chapter ? journal.reopenChapter(doc, this.chapter, now) : doc;
+    return journal.writeEntry(open, this.chapterId, this.date, text, now);
+  }
   private write(text: string): Promise<void> {
-    if (text.trim()) this.saved = text.trimEnd();
-    return this.store.change((doc, now) => journal.writeEntry(doc, this.chapterId, this.date, text, now));
+    return this.store.change((doc, now) => {
+      const next = this.written(doc, text, now);
+      if (text.trim()) this.saved = text.trimEnd(); // before anybody hears of the change, see refresh()
+      return next;
+    });
   }
   save(): Promise<void> {
     return this.write(this.text);
@@ -79,14 +96,16 @@ export class EntryDraft {
     return binId;
   }
 
-  /** Give the entry another date; it joins the entry of that day if there is one. */
+  /** Give the entry another date, at once; it joins the entry of that day if there is one. Resolves when it is saved. */
   async moveTo(date: DateText): Promise<'moved' | 'joined'> {
-    await this.save();
     const joins = journal.entryOn(this.store.journal, this.chapterId, date) !== null;
-    const had = this.stored() !== null;
-    await this.store.change((doc, now) => journal.moveEntry(doc, this.chapterId, this.date, date, now));
+    const had = this.stored() !== null || this.text.trim() !== '';
+    const done = this.store.change((doc, now) =>
+      journal.moveEntry(this.written(doc, this.text, now), this.chapterId, this.date, date, now),
+    );
     this.date = date;
     this.open(!had);
+    await done;
     return joins ? 'joined' : 'moved';
   }
 }

@@ -132,3 +132,43 @@ describe('writing in a chapter that another device deleted', () => {
     expect(text(merged, '2026-12-27')).toBe('New words');
   });
 });
+
+describe('a chapter that one device removed for good while another had put it back', () => {
+  const deleted = j.deleteChapter(base(), 'c', 3000);
+  const purged = j.purgeBin(deleted, 4000, 0);
+  test('keeps its entries', () => {
+    const merged = both(deleted, purged, j.restore(deleted, 'c', 3500));
+    expect(j.chapters(merged)).toHaveLength(1);
+    expect(text(merged)).toBe('Start.');
+    expect(merge(merged, merged, merged)).toEqual(merged);
+  });
+  test('keeps its entries when somebody wrote in it as well', () => {
+    const merged = both(base(), purged, j.writeEntry(base(), 'c', '2026-12-27', 'New', 9000));
+    expect(j.entriesOf(merged, 'c').map((e) => e.text)).toEqual(['Start.', 'New']);
+  });
+  test('keeps what was in the bin from it', () => {
+    const binned = j.deleteEntry(
+      j.writeEntry(base(), 'c', '2026-12-27', 'Binned', 2000),
+      'c',
+      '2026-12-27',
+      'b',
+      2500,
+    );
+    const gone = j.deleteChapter(binned, 'c', 3000);
+    const merged = both(gone, j.purgeBin(gone, 4000, 0), j.restore(gone, 'c', 3500));
+    expect(j.binned(merged)).toMatchObject([{ text: 'Binned' }]);
+  });
+});
+
+describe('a Drive copy written by a device that had missed the last one', () => {
+  const fromA = j.addToEntry(base(), 'c', D, 'From A.', 6000);
+  test('its words are kept', () => {
+    const merged = text(merge(fromA, fromA, j.addToEntry(base(), 'c', D, 'From B.', 2000))) ?? '';
+    expect(merged).toContain('From A.');
+    expect(merged).toContain('From B.');
+  });
+  test('but an entry that is in the bin here stays there', () => {
+    const removed = j.deleteEntry(base(), 'c', D, 'b', 6000);
+    expect(text(merge(removed, removed, base()))).toBeUndefined();
+  });
+});
