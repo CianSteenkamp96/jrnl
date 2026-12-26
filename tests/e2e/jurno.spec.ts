@@ -172,3 +172,28 @@ test('Settings shows the connection, the model, and can disconnect', async ({ ph
   await phone.tap('Disconnect');
   await expect(phone.button(/^Connect ChatGPT/)).toBeVisible();
 });
+
+for (const colorScheme of ['light', 'dark'] as const) {
+  test(`pictures in ${colorScheme}, to look at`, async ({ phone, page }) => {
+    test.skip(!process.env.SHOTS, 'only when asked');
+    await page.emulateMedia({ colorScheme });
+    await fakeOpenAi(
+      phone,
+      () =>
+        'You mostly wrote about the garden, and it did you good.\n\nYou planted garlic [#1], and the rain that followed came just in time [#2].',
+    );
+    await phone.tap('Ask Jurno');
+    await page.screenshot({ path: `shots/${colorScheme}-7-connect.png` });
+    await phone.tap('Connect ChatGPT');
+    await ask(phone, 'How did I feel this month?');
+    await phone.tap(/11 Dec/);
+    await page.screenshot({ path: `shots/${colorScheme}-8-entry.png` });
+    await phone.tap('Back');
+    await phone.field('When').selectOption('Dates…');
+    await phone.field('Question').fill('And in November?');
+    await page.screenshot({ path: `shots/${colorScheme}-8-jurno.png` });
+    await phone.tap('Back');
+    await phone.tap('Back');
+    await page.screenshot({ path: `shots/${colorScheme}-9-home.png` });
+  });
+}

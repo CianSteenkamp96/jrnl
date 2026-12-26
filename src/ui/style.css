@@ -453,6 +453,7 @@ mark {
   border-top: 0;
 }
 .send {
+  margin-right: 4px; /* above the middle of the microphone */
   width: 48px;
   height: 48px;
   background: var(--main);

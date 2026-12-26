@@ -14,4 +14,4 @@ CI runs all three on every push, plus lint, types and Android's own lint. It als
 
 `SHOTS=1 npx playwright test looks` puts pictures of the screens in `shots/`.
 
-**Not tested automatically**, because it needs a real phone, account or finger: how well dictation understands each language, signing in to Google, and the fingerprint. Try these by hand after changing `Dictation.java`, `DriveAuth.java` or `Guard.java`.
+**Not tested automatically**, because it needs a real phone, account or finger: how well dictation understands each language, signing in to Google and ChatGPT, what Jurno answers, and the fingerprint. Try these by hand after changing `Dictation.java`, `DriveAuth.java` or `Guard.java`.

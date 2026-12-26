@@ -5,7 +5,7 @@ flowchart TD
   main["main.ts: puts everything together"]
   ui["ui: screens"]
   platform["platform: disk, Drive, Android"]
-  app["app: saving, sync, lock, dictation"]
+  app["app: saving, sync, lock, dictation, Jurno"]
   domain["domain: the rules of the journal"]
   java["Java plugins in android/"]
   main --> ui & platform & app
@@ -17,13 +17,13 @@ flowchart TD
 
 An arrow means "knows about". The linter refuses imports in the other direction for `domain` and `app`.
 
-| Layer            | What is in it                                                                                                                                     |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/domain`     | Pure functions: a journal goes in, a new journal comes out. No clock, no disk, no screen.                                                         |
-| `src/app`        | Things with a state: the store, a draft, sync, the lock. They reach the outside through the interfaces in `ports.ts`, so tests can use stand-ins. |
-| `src/platform`   | The real versions of those interfaces: IndexedDB, Google Drive over its web API, and typed doors to the Java plugins (`native.ts`).               |
-| `src/ui`         | Each screen is a function that builds its elements. `ui.ts` shows one at a time and remembers the way back.                                       |
-| `android/…/jrnl` | One Java class per thing that a web page cannot do: `Dictation`, `DriveAuth`, `Guard` (fingerprint, hiding), `SharedText`, `Updater`.             |
+| Layer            | What is in it                                                                                                                                                                      |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/domain`     | Pure functions: a journal goes in, a new journal comes out. No clock, no disk, no screen.                                                                                          |
+| `src/app`        | Things with a state: the store, a draft, sync, the lock. They reach the outside through the interfaces in `ports.ts`, so tests can use stand-ins.                                  |
+| `src/platform`   | The real versions of those interfaces: IndexedDB, Google Drive and ChatGPT over their web APIs, and typed doors to the Java plugins (`native.ts`).                                 |
+| `src/ui`         | Each screen is a function that builds its elements. `ui.ts` shows one at a time and remembers the way back.                                                                        |
+| `android/…/jrnl` | One Java class per thing that a web page cannot do: `Dictation`, `DriveAuth`, `Guard` (fingerprint, hiding), `Loopback` (signing in through the browser), `SharedText`, `Updater`. |
 
 ## Saving
 

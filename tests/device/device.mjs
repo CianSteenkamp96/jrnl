@@ -104,6 +104,28 @@ assert.equal((await plugin(page, 'Guard', 'available')).fingerprint, false);
 assert.equal((await plugin(page, 'Guard', 'check')).code, 'CHANGED');
 step('Drive, updates and fingerprint refuse what they should');
 
+// ---------- signing in through the browser, which here goes straight to where a sign-in ends
+shell(
+  'echo "chrome --disable-fre --no-first-run --no-default-browser-check" > /data/local/tmp/chrome-command-line',
+);
+const back = await page.evaluate(async () => {
+  const { Loopback } = window.Capacitor.Plugins;
+  const { port } = await Loopback.listen({ state: 's1' });
+  const answer = Loopback.open({ url: `http://127.0.0.1:${port}/auth/callback?code=c1&state=s1` });
+  const tooLong = new Promise((done) => setTimeout(() => done({ query: 'nothing came back' }), 40_000));
+  return (await Promise.race([answer, tooLong])).query;
+});
+if (back !== 'code=c1&state=s1') shot('failed-browser');
+assert.equal(back, 'code=c1&state=s1');
+await wait(3000);
+shot('5-after-browser');
+assert.match(
+  shell('dumpsys activity activities | grep -i resumedactivity'),
+  new RegExp(`${APP}/`),
+  'JRNL is in front again',
+);
+step('the browser hands its answer to the app, and the app comes back');
+
 // ---------- the lock
 const hidden = () =>
   /SECURE/.test(
