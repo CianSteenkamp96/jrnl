@@ -105,6 +105,7 @@ assert.equal((await plugin(page, 'Guard', 'check')).code, 'CHANGED');
 step('Drive, updates and fingerprint refuse what they should');
 
 // ---------- signing in through the browser, which here goes straight to where a sign-in ends
+shell('am set-debug-app --persistent com.android.chrome'); // so that it reads this file
 shell(
   'echo "chrome --disable-fre --no-first-run --no-default-browser-check" > /data/local/tmp/chrome-command-line',
 );
