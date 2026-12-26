@@ -1,36 +1,12 @@
 // Drives the installed debug APK on an Android emulator: the parts that a browser cannot show.
 // CI runs it (see .github/workflows/ci.yml). It needs adb, the app installed, and UPDATE_APK.
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { _android } from '@playwright/test';
+import { APP, adb, connect, disconnect, onePage, open, shell, wait } from './connect.mjs';
 
-const APP = 'io.github.ciansteenkamp96.jrnl';
-const adb = (...args) => execFileSync('adb', args, { maxBuffer: 64e6 });
-const shell = (command) => adb('shell', command).toString().trim();
-const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 mkdirSync('shots', { recursive: true });
 const shot = (name) => writeFileSync(`shots/${name}.png`, adb('exec-out', 'screencap', '-p'));
 
-let device;
-/** Get hold of the page, once `sign` is on it. */
-async function connect(sign) {
-  for (let attempt = 1; ; attempt++) {
-    await device?.close().catch(() => {});
-    try {
-      [device] = await _android.devices({ omitDriverInstall: true });
-      const page = await (await device.webView({ pkg: APP }, { timeout: 40_000 })).page();
-      page.setDefaultTimeout(15_000);
-      await page.waitForSelector(sign, { timeout: 15_000 });
-      return page;
-    } catch (e) {
-      if (attempt === 4) throw e;
-      console.log(`Connecting again: ${e.message.split('\n')[0]}`);
-      await wait(4000);
-    }
-  }
-}
-const open = () => shell(`am start -W -n ${APP}/.MainActivity`);
 const tap = (page, name) => page.getByRole('button', { name, exact: typeof name === 'string' }).click();
 /** Call a plugin as the app does. Gives back what it answers, or { code } when it refuses. */
 const plugin = (page, name, method, options = {}) =>
@@ -39,6 +15,18 @@ const plugin = (page, name, method, options = {}) =>
     [name, method, options],
   );
 const step = (text) => console.log(`ok  ${text}`);
+
+// ---------- Android starts the screen again while it opens, here because of another letter size
+for (const delay of [0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1]) {
+  shell(`am force-stop ${APP}`);
+  const size = Math.round(delay * 10) % 2 ? 1.15 : 1;
+  shell(`am start -n ${APP}/.MainActivity; sleep ${delay}; settings put system font_scale ${size}`);
+  await wait(2500);
+  await onePage();
+}
+shell('settings put system font_scale 1');
+shell(`am force-stop ${APP}`);
+step('no second copy of the app stays alive');
 
 open();
 let page = await connect('.empty');
@@ -191,4 +179,4 @@ await tap(page, 'Unlock');
 await page.getByRole('button', { name: /^Holiday/ }).click();
 assert.equal(await page.locator('.entry').count(), 3);
 step(`the journal survives an update from ${before} to ${version()}`);
-await device.close();
+await disconnect();

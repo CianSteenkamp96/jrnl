@@ -17,4 +17,14 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(Updater.class);
         super.onCreate(savedInstanceState);
     }
+
+    /**
+     * Capacitor ends the page when the screen leaves its window. When Android starts the screen again before it
+     * had one, the first page would stay alive unseen, next to the new one, with its own copy of the journal.
+     */
+    @Override
+    public void onDestroy() {
+        super.onDestroy();
+        if (bridge != null && !bridge.getWebView().isAttachedToWindow()) bridge.getWebView().destroy();
+    }
 }
