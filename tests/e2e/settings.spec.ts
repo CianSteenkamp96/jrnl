@@ -41,7 +41,7 @@ test('when Google wants a tap, the app says so and does not open anything by its
   await phone.tap('Settings');
   await phone.tap(/^Sign in with Google/);
   await expect(page.getByText(/Backed up/)).toBeVisible();
-  await page.reload();
+  await phone.restart();
   await phone.android(() => {
     window.android.answers['DriveAuth.authorize'] = () => {
       throw Object.assign(new Error('tap'), { code: 'TAP' });
@@ -83,7 +83,7 @@ test('an export can be restored on an empty phone', async ({ phone, page }) => {
         r.onblocked = r.onsuccess = () => done(null);
       }),
   );
-  await page.reload();
+  await phone.restart();
   await expect(page.getByText('Start with a chapter')).toBeVisible();
   await phone.tap('Settings');
   await phone

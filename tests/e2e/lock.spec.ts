@@ -41,9 +41,9 @@ test('an entry that was open is saved before locking, and open again after it', 
   await expect(phone.field('Entry')).toHaveValue('Secret words\n\nMore');
 });
 
-test('the back button does not get past the lock', async ({ phone, page }) => {
+test('the back button does not get past the lock', async ({ phone }) => {
   await turnOn(phone);
-  await page.reload();
+  await phone.restart();
   await expect(phone.field('Password')).toBeVisible();
   await phone.emit('App', 'backButton');
   await expect(phone.field('Password')).toBeVisible();

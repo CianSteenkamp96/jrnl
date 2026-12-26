@@ -7,6 +7,8 @@ export interface FakeAndroid {
   calls: { name: string; options: Record<string, unknown> }[];
   /** What to answer; a function may throw { code }. Everything else answers {}. */
   answers: Record<string, (options: never) => unknown>;
+  /** How many values are on their way to the disk. */
+  writing: number;
   /** Send an event to the app. */
   emit(plugin: string, event: string, data?: unknown): void;
 }
@@ -31,6 +33,7 @@ function install(methods: Record<string, string[]>) {
   const listeners: { plugin: string; event: string; fn: (data: unknown) => void }[] = [];
   const android: FakeAndroid = {
     calls: [],
+    writing: 0,
     answers: {
       'Dictation.info': () => ({ available: true, auto: true }),
       'Dictation.offline': () => ({ state: 'ready' }),
@@ -42,6 +45,12 @@ function install(methods: Record<string, string[]>) {
     },
   };
   window.android = android;
+  const put = IDBObjectStore.prototype.put;
+  IDBObjectStore.prototype.put = function (...args) {
+    android.writing++;
+    for (const end of ['complete', 'abort']) this.transaction.addEventListener(end, () => android.writing--);
+    return put.apply(this, args);
+  };
   const rtype = 'promise';
   Object.assign(window, {
     CapacitorCustomPlatform: { name: 'android' },
@@ -108,6 +117,12 @@ export class Phone {
       (n) => window.android.calls.filter((c) => c.name === n).map((c) => c.options),
       name,
     );
+  }
+  /** Start the app again. A test is quicker than the disk, so let it finish what the app began to write. */
+  async restart() {
+    const writing = () => this.page.evaluate(() => window.android.writing);
+    await expect.poll(writing, { intervals: [5, 20, 50, 100] }).toBe(0);
+    await this.page.reload();
   }
   /** Leave the app for a while and come back. */
   async away(ms: number) {
