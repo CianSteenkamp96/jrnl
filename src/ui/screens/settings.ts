@@ -9,6 +9,7 @@ import { bar, pickFile, row, toggle } from '../parts';
 import type { MakeScreen, Ui } from '../ui';
 import { binScreen } from './bin';
 import { importScreen, newImport } from './import';
+import { CONNECT_HINT, connectChatGpt } from './jurno';
 
 const RELEASES = 'https://github.com/CianSteenkamp96/jrnl/releases';
 const message = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong.');
@@ -57,6 +58,33 @@ function drivePart(ui: Ui) {
         disabled: state.status === 'syncing',
       }),
     ),
+  ];
+}
+
+function jurnoPart(ui: Ui) {
+  const { chatGpt, models } = ui.services;
+  if (!chatGpt.available) return h('p', { class: 'hint' }, 'Jurno only works in the Android app.');
+  if (!chatGpt.connected) return row('Connect ChatGPT', CONNECT_HINT, () => void connectChatGpt(ui));
+  const model = h('select', {
+    'aria-label': 'Model',
+    on: { change: () => void models.choose(model.value) },
+  });
+  Promise.all([models.list(), models.chosen()]).then(
+    ([list, chosen]) => {
+      model.replaceChildren(...list.map((m) => h('option', { value: m.id }, m.name)));
+      model.value = chosen;
+    },
+    (e) => model.replaceChildren(h('option', {}, message(e))),
+  );
+  const disconnect = async () => {
+    await chatGpt.disconnect();
+    ui.services.jurno.clear();
+    ui.refresh();
+  };
+  return [
+    h('p', { class: 'row' }, h('span', {}, 'ChatGPT', h('small', {}, chatGpt.email))),
+    h('label', { class: 'row' }, h('span', {}, 'Model'), model),
+    h('div', { class: 'ends' }, button('Disconnect', disconnect)),
   ];
 }
 
@@ -277,8 +305,12 @@ export const settingsScreen: MakeScreen = (ui) => {
   const showDrive = () => drive.replaceChildren(...h('div', {}, drivePart(ui)).childNodes);
   const lock = h('div');
   const showLock = () => lock.replaceChildren(...h('div', {}, lockPart(ui)).childNodes);
+  const jurno = h('div');
+  let connected = ui.services.chatGpt.connected;
+  const showJurno = () => jurno.replaceChildren(...h('div', {}, jurnoPart(ui)).childNodes);
   showDrive();
   showLock();
+  showJurno();
   return {
     el: h(
       'div',
@@ -289,6 +321,8 @@ export const settingsScreen: MakeScreen = (ui) => {
         { class: 'body' },
         h('h2', {}, 'Google Drive'),
         drive,
+        h('h2', {}, 'Jurno'),
+        jurno,
         h('h2', {}, 'Lock'),
         lock,
         h('h2', {}, 'Dictation'),
@@ -316,6 +350,9 @@ export const settingsScreen: MakeScreen = (ui) => {
     changed: () => {
       showDrive();
       showLock();
+      if (connected === ui.services.chatGpt.connected) return;
+      connected = ui.services.chatGpt.connected;
+      showJurno();
     },
   };
 };

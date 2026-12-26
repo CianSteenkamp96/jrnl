@@ -12,6 +12,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(Dictation.class);
         registerPlugin(DriveAuth.class);
         registerPlugin(Guard.class);
+        registerPlugin(Loopback.class);
         registerPlugin(SharedText.class);
         registerPlugin(Updater.class);
         super.onCreate(savedInstanceState);

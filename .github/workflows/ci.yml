@@ -51,10 +51,10 @@ jobs:
         with: { distribution: temurin, java-version: 21, cache: gradle }
       - run: npm ci
       - run: npm run android:sync
-      - name: Android lint, the app, and a newer version to update to
+      - name: Java tests, Android lint, the app, and a newer version to update to
         working-directory: android
         run: |
-          ./gradlew :app:lintDebug :app:assembleDebug --console=plain
+          ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug --console=plain
           cp app/build/outputs/apk/debug/app-debug.apk ../app.apk
           ./gradlew :app:assembleDebug --console=plain -PappVersion=99.0.0
           cp app/build/outputs/apk/debug/app-debug.apk ../update.apk

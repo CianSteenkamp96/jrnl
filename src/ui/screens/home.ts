@@ -5,6 +5,7 @@ import { chapterSheet, writeToday } from '../parts';
 import type { MakeScreen } from '../ui';
 import { chapterScreen } from './chapter';
 import { entryScreen } from './entry';
+import { askAbout, jurnoScreen } from './jurno';
 import { searchScreen } from './search';
 import { settingsScreen } from './settings';
 
@@ -22,6 +23,7 @@ export const homeScreen: MakeScreen = (ui) => {
       h('h1', {}, 'JRNL'),
       iconButton('plus', 'New chapter', create),
       iconButton('search', 'Search', () => ui.open(searchScreen())),
+      iconButton('ask', 'Ask Jurno', () => ui.open(jurnoScreen(askAbout(ui)))),
       iconButton('settings', 'Settings', () => ui.open(settingsScreen)),
     ),
     h(

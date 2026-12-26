@@ -4,11 +4,15 @@ import { AppLock } from './app/appLock';
 import { Dictator } from './app/dictator';
 import { DriveSync } from './app/driveSync';
 import { JournalStore } from './app/journalStore';
+import { JurnoChat } from './app/jurnoChat';
 import { SafeStorage } from './app/safeStorage';
 import { Settings } from './app/settings';
 import { Updates } from './app/updates';
 import { Uploads } from './app/uploads';
+import { toDate } from './domain/dates';
 import { Account } from './platform/account';
+import { ChatGptAccount } from './platform/chatGptAccount';
+import { ChatGptModel } from './platform/chatGptModel';
 import { openStorage } from './platform/idbStorage';
 import { fileStorage, native } from './platform/native';
 import { homeScreen } from './ui/screens/home';
@@ -22,10 +26,11 @@ const SYNC_AFTER = 10_000;
 async function start(root: HTMLElement) {
   const clock = { now: () => Date.now() };
   const storage = new SafeStorage(await openStorage(), native ? fileStorage : await openStorage('copy'));
-  const [store, lock, settings] = await Promise.all([
+  const [store, lock, settings, chatGpt] = await Promise.all([
     JournalStore.open(storage, clock),
     AppLock.open(storage, clock),
     Settings.open(storage, navigator.language),
+    ChatGptAccount.open(storage, native?.loopback ?? null, clock),
   ]);
   const account = new Account(native?.driveAuth ?? null, settings, store);
   const uploads = new Uploads(storage);
@@ -39,10 +44,16 @@ async function start(root: HTMLElement) {
     return (await res.json()).tag_name;
   };
   const updates = new Updates(__APP_VERSION__, latestTag, storage, clock);
+  const models = new ChatGptModel(chatGpt, storage);
+  const jurno = new JurnoChat(
+    models,
+    () => store.journal,
+    () => toDate(new Date(clock.now())),
+  );
   const dictator = native && new Dictator(native.dictation);
   const ui = new Ui(
     root,
-    { clock, store, settings, lock, sync, account, updates, dictator, native },
+    { clock, store, settings, lock, sync, account, updates, chatGpt, models, jurno, dictator, native },
     homeScreen,
   );
 

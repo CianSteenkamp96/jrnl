@@ -1,0 +1,82 @@
+package io.github.ciansteenkamp96.jrnl;
+
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.net.InetAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.function.Consumer;
+
+/**
+ * Waits on an address that only this phone can reach until the browser comes to /auth/callback with the right state,
+ * and then stops. Other apps can reach the address too, which is why anything without that state is turned away.
+ */
+class CallbackServer {
+
+    private static final String PATH = "/auth/callback?";
+    private static final String PAGE =
+        "<!doctype html><meta name=viewport content='width=device-width'><title>JRNL</title>" +
+        "<body style='font:18px sans-serif;padding:32px'><p>You can go back to JRNL now.";
+
+    private final ServerSocket socket;
+    private final String state;
+    private final Consumer<String> answered;
+
+    /** Calls `answered` with everything behind the question mark, on another thread. */
+    CallbackServer(String state, Consumer<String> answered) throws IOException {
+        this.state = "state=" + state;
+        this.answered = answered;
+        socket = new ServerSocket(0, 8, InetAddress.getByName("127.0.0.1"));
+        new Thread(this::serve, "callback").start();
+    }
+
+    int port() {
+        return socket.getLocalPort();
+    }
+
+    void close() {
+        try {
+            socket.close();
+        } catch (IOException ignored) {
+            // It was closed already.
+        }
+    }
+
+    private void serve() {
+        while (!socket.isClosed()) {
+            try (Socket visitor = socket.accept()) {
+                String query = read(visitor);
+                reply(visitor, query != null);
+                if (query == null) continue;
+                close();
+                answered.accept(query);
+            } catch (IOException e) {
+                // One visitor went away, or close() was called: the loop decides.
+            }
+        }
+    }
+
+    private String read(Socket visitor) throws IOException {
+        visitor.setSoTimeout(5000); // somebody who says nothing may not keep the browser waiting
+        BufferedReader in = new BufferedReader(new InputStreamReader(visitor.getInputStream(), StandardCharsets.US_ASCII));
+        String request = in.readLine();
+        for (String line = request; line != null && !line.isEmpty(); ) line = in.readLine();
+        String[] parts = request == null ? new String[0] : request.split(" ");
+        if (parts.length != 3 || !parts[0].equals("GET") || !parts[1].startsWith(PATH)) return null;
+        String query = parts[1].substring(PATH.length());
+        return Arrays.asList(query.split("&")).contains(state) ? query : null;
+    }
+
+    private static void reply(Socket visitor, boolean ok) throws IOException {
+        byte[] page = (ok ? PAGE : "").getBytes(StandardCharsets.UTF_8);
+        String head =
+            "HTTP/1.1 " + (ok ? "200 OK" : "404 Not Found") + "\r\nContent-Type: text/html; charset=utf-8\r\nContent-Length: " +
+            page.length + "\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\n\r\n";
+        visitor.getOutputStream().write(head.getBytes(StandardCharsets.US_ASCII));
+        visitor.getOutputStream().write(page);
+        visitor.getOutputStream().flush();
+    }
+}

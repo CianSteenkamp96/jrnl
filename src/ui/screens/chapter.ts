@@ -4,6 +4,7 @@ import { button, h, iconButton } from '../dom';
 import { bar, chapterSheet, writeToday } from '../parts';
 import type { MakeScreen } from '../ui';
 import { entryScreen } from './entry';
+import { askAbout, jurnoScreen } from './jurno';
 
 /** A chapter reads as one long page, starting at the latest entry. */
 export const chapterScreen =
@@ -27,6 +28,7 @@ export const chapterScreen =
       bar(
         ui,
         chapter.title,
+        iconButton('ask', 'Ask Jurno', () => ui.open(jurnoScreen(askAbout(ui, { chapterId: id })))),
         iconButton('color', 'Name and colour', () => chapterSheet(ui, chapter, () => {})),
       ),
       h(

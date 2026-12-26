@@ -21,6 +21,7 @@ const METHODS: Record<string, string[]> = {
   Dictation: ['info', 'start', 'stop', 'offline', 'download'],
   DriveAuth: ['authorize', 'clear'],
   Guard: ['available', 'trust', 'check', 'hide'],
+  Loopback: ['listen', 'open'],
   SharedText: ['take'],
   Updater: ['install'],
   Filesystem: ['writeFile', 'readFile'],

@@ -2,11 +2,14 @@ import type { AppLock } from '../app/appLock';
 import type { Dictator } from '../app/dictator';
 import type { DriveSync } from '../app/driveSync';
 import type { JournalStore } from '../app/journalStore';
+import type { JurnoChat } from '../app/jurnoChat';
 import type { Clock } from '../app/ports';
 import type { Settings } from '../app/settings';
 import type { Updates } from '../app/updates';
 import { toDate } from '../domain/dates';
 import type { Account } from '../platform/account';
+import type { ChatGptAccount } from '../platform/chatGptAccount';
+import type { ChatGptModel } from '../platform/chatGptModel';
 import type { Native } from '../platform/native';
 import { h } from './dom';
 
@@ -19,6 +22,9 @@ export interface Services {
   sync: DriveSync;
   account: Account;
   updates: Updates;
+  chatGpt: ChatGptAccount;
+  models: ChatGptModel;
+  jurno: JurnoChat;
   dictator: Dictator | null;
   native: Native | null;
 }

@@ -1,0 +1,174 @@
+import { expect, type Phone, test } from './phone';
+
+const encode = (claims: object) => Buffer.from(JSON.stringify(claims)).toString('base64url');
+
+/** OpenAI, and the browser in which the person says yes. */
+async function fakeOpenAi(
+  phone: Phone,
+  answer = () => 'You planted garlic [#1]. The next day it rained [#2].',
+) {
+  const { page } = phone;
+  const asked: { model: string; instructions: string; input: { role: string; content: string }[] }[] = [];
+  const state = { status: 200 };
+  let nonce = '';
+  await phone.android(() => {
+    window.android.answers['Loopback.listen'] = () => ({ port: 5000 });
+    window.android.answers['Loopback.open'] = ({ url }: { url: string }) => {
+      const back = { code: 'c', client_id: 'oaiapp_1', state: new URL(url).searchParams.get('state') ?? '' };
+      return { query: new URLSearchParams(back).toString() };
+    };
+  });
+  await page.route('https://auth.openai.com/**', async (route) => {
+    const url = (await phone.calls('Loopback.open')).at(-1)?.url as string;
+    nonce = new URL(url).searchParams.get('nonce') ?? '';
+    const claims = { iss: 'https://auth.openai.com', aud: 'oaiapp_1', nonce, email: 'me@example.com' };
+    await route.fulfill({
+      json: {
+        access_token: 'a',
+        refresh_token: 'r',
+        id_token: `x.${encode(claims)}.x`,
+        expires_in: 3600,
+        scope: 'openid chatgpt.tokens.use.direct',
+      },
+    });
+  });
+  await page.route('https://api.openai.com/v1/models', (route) =>
+    route.fulfill({
+      json: {
+        models: [
+          { slug: 'big', display_name: 'Big', visibility: 'list' },
+          { slug: 'small', display_name: 'Small', visibility: 'list' },
+        ],
+      },
+    }),
+  );
+  await page.route('https://api.openai.com/v1/responses', async (route) => {
+    asked.push(route.request().postDataJSON());
+    if (state.status !== 200)
+      return route.fulfill({
+        status: state.status,
+        json: { error: { code: 'subscription_sharing_usage_limit_exceeded' } },
+      });
+    const events = [
+      ...answer()
+        .split(/(?<=\s)/)
+        .map((delta) => ({ type: 'response.output_text.delta', delta })),
+      { type: 'response.completed' },
+    ];
+    await route.fulfill({
+      contentType: 'text/event-stream',
+      body: events.map((e) => `data: ${JSON.stringify(e)}\n\n`).join(''),
+    });
+  });
+  return { asked, state };
+}
+
+test.beforeEach(async ({ phone, page }) => {
+  await phone.emit('SharedText', 'shared'); // nothing shared; only makes sure that the app listens
+  await phone.android(() => {
+    let first = true;
+    window.android.answers['SharedText.take'] = () => {
+      if (!first) return {};
+      first = false;
+      return { title: 'Garden', text: '2026/12/10 Planted garlic.\n2026/12/11 It rained.' };
+    };
+  });
+  await phone.emit('SharedText', 'shared');
+  await phone.tap('Import 2 entries');
+  await expect(phone.heading('Garden')).toBeVisible();
+  await page.clock.runFor(10_000); // until the message about the import is gone
+});
+
+const ask = async (phone: Phone, question: string) => {
+  await phone.field('Question').fill(question);
+  await phone.tap('Ask');
+};
+
+test('connects ChatGPT, answers, and leads to the entries', async ({ phone, page }) => {
+  const { asked } = await fakeOpenAi(phone);
+  await phone.tap('Ask Jurno');
+  await expect(page.getByText(/sent to OpenAI/)).toBeVisible();
+  await phone.tap('Connect ChatGPT');
+  await ask(phone, 'What did I do?');
+  await expect(page.getByText('You planted garlic')).toBeVisible();
+  await expect(page.locator('main')).not.toContainText('[#');
+  expect(asked[0]).toMatchObject({ model: 'big', input: [{ role: 'user', content: 'What did I do?' }] });
+  expect(asked[0]?.instructions).toContain('Planted garlic.');
+  await expect(phone.field('Question')).toHaveValue('');
+
+  await phone.tap(/11 Dec/);
+  await expect(phone.field('Entry')).toHaveValue('It rained.');
+  await phone.tap('Back');
+  await expect(page.getByText('You planted garlic')).toBeVisible();
+
+  await phone.tap('Clear');
+  await expect(page.getByText('You planted garlic')).toHaveCount(0);
+});
+
+test('reads only the chapter and the days that were chosen', async ({ phone, page }) => {
+  const { asked } = await fakeOpenAi(phone, () => 'Fine.');
+  await phone.tap('Back');
+  await phone.newChapter('Work');
+  await phone.write('Long day.');
+  await phone.tap('Ask Jurno');
+  await phone.tap('Connect ChatGPT');
+  await expect(phone.field('Chapter')).toHaveValue(/.+/); // it starts with the chapter you came from
+  await ask(phone, 'One');
+  await expect(page.getByText('Fine.')).toHaveCount(1);
+  expect(asked[0]?.instructions).toContain('Long day.');
+  expect(asked[0]?.instructions).not.toContain('garlic');
+
+  await phone.field('Chapter').selectOption('Everything');
+  await phone.field('When').selectOption('Dates…');
+  await phone.field('From').fill('2026-12-11');
+  await phone.field('To').fill('2026-12-12');
+  await ask(phone, 'Two');
+  await expect(page.getByText('Fine.')).toHaveCount(2);
+  expect(asked[1]?.instructions).toContain('It rained.');
+  expect(asked[1]?.instructions).not.toMatch(/garlic|Long day/);
+  expect(asked[1]?.input).toHaveLength(3);
+});
+
+test('one entry, asked about by voice', async ({ phone, page }) => {
+  const { asked } = await fakeOpenAi(phone, () => 'Fine.');
+  await phone.tap(/It rained/);
+  await phone.tap('Ask Jurno');
+  await phone.tap('Connect ChatGPT');
+  await phone.tap('Dictate');
+  await phone.emit('Dictation', 'state', { listening: true, online: false });
+  await phone.emit('Dictation', 'words', { text: 'how did I feel', final: true });
+  await expect(phone.field('Question')).toHaveValue('How did I feel');
+  await phone.tap('Ask');
+  await expect(page.getByText('Fine.')).toBeVisible();
+  expect(await phone.calls('Dictation.stop')).toHaveLength(1);
+  expect(asked[0]?.instructions).toContain('It rained.');
+  expect(asked[0]?.instructions).not.toContain('garlic');
+});
+
+test('gives the question back when the plan has no room left', async ({ phone, page }) => {
+  const { state } = await fakeOpenAi(phone);
+  state.status = 429;
+  await phone.tap('Ask Jurno');
+  await phone.tap('Connect ChatGPT');
+  await ask(phone, 'A long question');
+  await expect(page.getByText(/no room left/)).toBeVisible();
+  await expect(phone.field('Question')).toHaveValue('A long question');
+});
+
+test('Settings shows the connection, the model, and can disconnect', async ({ phone, page }) => {
+  const { asked } = await fakeOpenAi(phone, () => 'Fine.');
+  await phone.tap('Back');
+  await phone.tap('Settings');
+  await phone.tap(/^Connect ChatGPT/);
+  await expect(page.getByText('me@example.com')).toBeVisible();
+  await phone.field('Model').selectOption('Small');
+  await phone.tap('Back');
+  await phone.tap('Ask Jurno');
+  await ask(phone, 'Hi');
+  await expect(page.getByText('Fine.')).toBeVisible();
+  expect(asked[0]?.model).toBe('small');
+  await phone.tap('Back');
+  await phone.tap('Settings');
+  await phone.tap('Disconnect');
+  await expect(phone.button(/^Connect ChatGPT/)).toBeVisible();
+});

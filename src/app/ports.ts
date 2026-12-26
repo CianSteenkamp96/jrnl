@@ -45,3 +45,25 @@ export class DriveError extends Error {
     this.problem = problem;
   }
 }
+
+/** Why the AI gave no answer. 'signin': the person has to connect again. 'limit': the plan has no room left for now. */
+export type ModelProblem = 'signin' | 'limit' | 'offline' | 'failed';
+export class ModelError extends Error {
+  readonly problem: ModelProblem;
+  constructor(problem: ModelProblem, message: string) {
+    super(message);
+    this.problem = problem;
+  }
+}
+/** An AI model that answers in pieces. */
+export interface ChatModel {
+  /** Resolves when the answer is complete. Rejects with a ModelError, or an AbortError after `signal`. */
+  answer(
+    request: {
+      instructions: string;
+      messages: { role: 'user' | 'assistant'; content: string }[];
+      signal: AbortSignal;
+    },
+    onText: (text: string) => void,
+  ): Promise<void>;
+}

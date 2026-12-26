@@ -52,6 +52,13 @@ export interface SharedTextPlugin extends Listen<{ shared: Record<string, never>
 export interface UpdaterPlugin extends Listen<{ progress: { percent: number } }> {
   install(options: { url: string }): Promise<void>;
 }
+/** Loopback.java: a page in the browser that hands its answer back to the app, over an address on the phone itself. */
+export interface LoopbackPlugin {
+  /** Wait for the browser to come to /auth/callback with this `state`. */
+  listen(options: { state: string }): Promise<{ port: number }>;
+  /** Opens the page. Gives the query that the browser came back with. */
+  open(options: { url: string }): Promise<{ query: string }>;
+}
 
 export interface Native {
   dictation: DictationPlugin;
@@ -59,6 +66,7 @@ export interface Native {
   guard: GuardPlugin;
   sharedText: SharedTextPlugin;
   updater: UpdaterPlugin;
+  loopback: LoopbackPlugin;
   /** The app went to the background or came back. A question from Android on top of the app does not count. */
   onActive(fn: (active: boolean) => void): void;
   /** Something may be about to cover the app; also when it then goes to the background. */
@@ -74,6 +82,7 @@ export const native: Native | null = Capacitor.isNativePlatform()
       guard: registerPlugin<GuardPlugin>('Guard'),
       sharedText: registerPlugin<SharedTextPlugin>('SharedText'),
       updater: registerPlugin<UpdaterPlugin>('Updater'),
+      loopback: registerPlugin<LoopbackPlugin>('Loopback'),
       onActive: (fn) => void App.addListener('appStateChange', ({ isActive }) => fn(isActive)),
       onPause: (fn) => void App.addListener('pause', fn),
       onBack: (fn) => void App.addListener('backButton', fn),
