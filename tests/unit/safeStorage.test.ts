@@ -60,3 +60,15 @@ test('a second place that does not work is no reason to fail, and is tried again
   await storage.flush();
   expect(copy.data.get('journal')).toBe('"one"');
 });
+test('going to the background while a value is still being written takes that value along', async () => {
+  let written = () => {};
+  main.set = () =>
+    new Promise<void>((done) => {
+      written = done;
+    });
+  const writing = storage.set('journal', 'one');
+  await storage.flush();
+  expect(copy.data.get('journal')).toBe('"one"');
+  written();
+  await writing;
+});

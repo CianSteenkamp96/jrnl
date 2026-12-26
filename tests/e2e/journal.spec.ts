@@ -127,8 +127,12 @@ test('the journal comes back when Android cleared the storage of the web view', 
   await phone.newChapter('Garden');
   await phone.write('Dug.');
   await phone.away(1000);
-  const copies = await phone.calls('Filesystem.writeFile');
-  const journal = copies.filter((c) => c.path === 'copy-journal.json').at(-1)?.data;
+  const copy = async () => {
+    const files = await phone.calls('Filesystem.writeFile');
+    return files.filter((f) => f.path === 'copy-journal.json').at(-1)?.data;
+  };
+  await expect.poll(copy).toContain('Dug.');
+  const journal = await copy();
   await page.addInitScript((data) => {
     window.android.answers['Filesystem.readFile'] = ({ path }: { path: string }) => {
       if (path !== 'copy-journal.json') throw new Error('There is no such file');

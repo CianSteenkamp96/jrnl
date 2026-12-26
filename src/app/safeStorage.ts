@@ -26,9 +26,9 @@ export class SafeStorage implements Storage {
   }
 
   async set(key: string, value: unknown): Promise<void> {
-    await this.main.set(key, value);
     this.waiting.set(key, value);
     this.timer ??= setTimeout(() => void this.flush(), LATER);
+    await this.main.set(key, value);
   }
 
   /** Bring the second place up to date now. Never rejects; what did not work is tried again next time. */
