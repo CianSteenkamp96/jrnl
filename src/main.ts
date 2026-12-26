@@ -78,9 +78,11 @@ async function start(root: HTMLElement) {
 
   // ---------- leaving and coming back
   native?.onBack(ui.back);
+  native?.onPause(ui.pause);
   const active = (here: boolean) => {
     if (!here) {
       ui.pause();
+      ui.background();
       lock.left();
     } else lock.returned();
     if (lock.locked) return showLock();

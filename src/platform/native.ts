@@ -47,7 +47,7 @@ export interface SharedTextPlugin extends Listen<{ shared: Record<string, never>
   /** Hands the text over once. */
   take(): Promise<{ title?: string; text?: string }>;
 }
-/** Updater.java. Android closes the app when it works, so install() then never resolves. */
+/** Updater.java. install() resolves once Android's installer is open. */
 export interface UpdaterPlugin extends Listen<{ progress: { percent: number } }> {
   install(options: { url: string }): Promise<void>;
 }
@@ -58,8 +58,10 @@ export interface Native {
   guard: GuardPlugin;
   sharedText: SharedTextPlugin;
   updater: UpdaterPlugin;
-  /** Fires when the app is left and when the person comes back. */
+  /** The app went to the background or came back. A question from Android on top of the app does not count. */
   onActive(fn: (active: boolean) => void): void;
+  /** Something may be about to cover the app; also when it then goes to the background. */
+  onPause(fn: () => void): void;
   onBack(fn: () => void): void;
   minimize(): void;
 }
@@ -71,10 +73,8 @@ export const native: Native | null = Capacitor.isNativePlatform()
       guard: registerPlugin<GuardPlugin>('Guard'),
       sharedText: registerPlugin<SharedTextPlugin>('SharedText'),
       updater: registerPlugin<UpdaterPlugin>('Updater'),
-      onActive: (fn) => {
-        App.addListener('resume', () => fn(true));
-        App.addListener('pause', () => fn(false));
-      },
+      onActive: (fn) => void App.addListener('appStateChange', ({ isActive }) => fn(isActive)),
+      onPause: (fn) => void App.addListener('pause', fn),
       onBack: (fn) => void App.addListener('backButton', fn),
       minimize: () => void App.minimizeApp(),
     }

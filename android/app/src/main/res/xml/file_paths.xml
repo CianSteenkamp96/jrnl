@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What JRNL can hand to other apps: an export or a downloaded update, both in its cache. -->
+<paths>
+    <cache-path name="cache" path="." />
+</paths>

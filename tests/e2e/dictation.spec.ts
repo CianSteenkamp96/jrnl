@@ -64,3 +64,22 @@ test('leaving the entry stops listening', async ({ phone }) => {
   expect(await phone.calls('Dictation.stop')).toHaveLength(1);
   await expect(phone.button(/Half a sentence/)).toBeVisible();
 });
+
+test('the question whether JRNL may use the microphone does not end dictation', async ({ phone }) => {
+  await phone.tap('Dictate');
+  await phone.emit('App', 'pause'); // Android's question is on top of the app
+  await phone.emit('App', 'resume');
+  await phone.emit('Dictation', 'state', { listening: true, online: false });
+  await phone.emit('Dictation', 'words', { text: 'hello', final: true });
+  await expect(phone.field('Entry')).toHaveValue('Hello');
+});
+
+test('going to another app stops listening and keeps the words', async ({ phone }) => {
+  await phone.tap('Dictate');
+  await phone.emit('Dictation', 'state', { listening: true, online: false });
+  await phone.emit('Dictation', 'words', { text: 'half a sentence', final: false });
+  await phone.away(1000);
+  expect(await phone.calls('Dictation.stop')).toHaveLength(1);
+  await expect(phone.field('Entry')).toHaveValue('Half a sentence');
+  await expect(phone.button('Dictate')).toBeVisible();
+});

@@ -232,13 +232,14 @@ function updatePart(ui: Ui) {
       });
       try {
         await native.updater.install({ url: `${RELEASES}/download/v${version}/jrnl.apk` });
+        line.textContent = `Android is installing version ${version}. Open JRNL again afterwards.`;
       } catch (e) {
         line.textContent =
           errorCode(e) === 'ALLOW'
             ? 'Android has to let JRNL install updates. Allow it, and tap Update again.'
             : 'The update did not work. Please try again later.';
-        go.disabled = false;
       } finally {
+        go.disabled = false;
         await listener.remove();
       }
     };

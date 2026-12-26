@@ -101,8 +101,8 @@ export const entryScreen =
         const cursor = Math.max(0, text.value.length - fromEnd);
         text.setSelectionRange(cursor, cursor);
       },
+      background: () => dictation.leave(),
       pause: () => {
-        dictation.leave();
         draft.text = text.value;
         save();
       },

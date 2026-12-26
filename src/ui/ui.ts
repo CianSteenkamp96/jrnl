@@ -27,8 +27,10 @@ export interface Screen {
   el: HTMLElement;
   /** Something changed outside the screen. Without this, the screen is simply drawn again. */
   changed?(): void;
-  /** The app is being left; it may never come back. */
+  /** The app may be on its way out and never come back: save now. */
   pause?(): void;
+  /** The app is in the background. */
+  background?(): void;
   /** The screen is going away. */
   leave?(): void;
 }
@@ -111,9 +113,8 @@ export class Ui {
     this.place.scroll = this.scroller?.scrollTop ?? null;
     this.draw();
   };
-  pause() {
-    this.screen?.pause?.();
-  }
+  pause = () => this.screen?.pause?.();
+  background = () => this.screen?.background?.();
 
   /** Take everything off the screen and show only this, until uncover(). */
   cover(make: MakeScreen) {

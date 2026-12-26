@@ -112,8 +112,9 @@ export class Phone {
   /** Leave the app for a while and come back. */
   async away(ms: number) {
     await this.emit('App', 'pause');
+    await this.emit('App', 'appStateChange', { isActive: false });
     await this.page.clock.fastForward(ms);
-    await this.emit('App', 'resume');
+    await this.emit('App', 'appStateChange', { isActive: true });
   }
 }
 

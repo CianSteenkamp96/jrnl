@@ -74,6 +74,7 @@ export function dictationBar(
     leave: () => {
       spoken.final('');
       dictator.leave();
+      show();
     },
   };
 }
