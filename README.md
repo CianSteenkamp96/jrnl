@@ -4,6 +4,12 @@ A plain journal for Android. It has chapters, one entry a day in each, and a mic
 
 [**Download for Android**](https://github.com/CianSteenkamp96/jrnl/releases/latest/download/jrnl.apk) (Android 8 or newer). It is a personal app: free, no ads, no account needed.
 
+Or scan this with the camera of your phone:
+
+<img src="docs/install-qr.png" alt="QR code that downloads JRNL" width="220">
+
+Open the file when it is downloaded. The first time, Android asks whether your browser may install apps: allow it.
+
 ## What it does
 
 - **Chapters** have a title and a colour, which you can change at any time.

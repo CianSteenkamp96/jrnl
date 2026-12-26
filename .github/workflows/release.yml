@@ -38,10 +38,12 @@ jobs:
           (cd android && ./gradlew :app:assembleRelease --console=plain)
           cp android/app/build/outputs/apk/release/app-release.apk jrnl.apk
           "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs jrnl.apk
-      # From another branch than main it is a version to try out: the app does not offer it as an update.
+      # From another branch than main it is a version to try out: the app does not offer it as an update,
+      # and its page goes without the QR code, which leads to the newest normal version.
       - run: |
           git fetch -q --unshallow origin main
-          git merge-base --is-ancestor HEAD FETCH_HEAD && kind=--latest || kind=--prerelease
-          gh release create "$GITHUB_REF_NAME" jrnl.apk --title "JRNL ${GITHUB_REF_NAME#v}" --generate-notes "$kind"
+          kind=(--prerelease)
+          if git merge-base --is-ancestor HEAD FETCH_HEAD; then kind=(--latest --notes-file .github/release-notes.md); fi
+          gh release create "$GITHUB_REF_NAME" jrnl.apk --title "JRNL ${GITHUB_REF_NAME#v}" --generate-notes "${kind[@]}"
         env:
           GH_TOKEN: ${{ github.token }}
