@@ -6,7 +6,7 @@ test('the first chapter and the first words', async ({ phone, page }) => {
   await phone.newChapter('Garden', 'Green');
   await phone.write('Dug up the <b>old</b> path.');
   await expect(phone.button(/Today, 26 December.*Dug up the <b>old<\/b> path\./)).toBeVisible();
-  await page.reload();
+  await phone.restart();
   await expect(phone.button(/Garden.*Today/)).toBeVisible();
 });
 
@@ -49,17 +49,17 @@ test('words are saved while typing, without tapping Done', async ({ phone, page 
   await phone.tap('Write today');
   await phone.field('Entry').pressSequentially('Half a thought');
   await page.clock.fastForward(1000);
-  await page.reload();
+  await phone.restart();
   await phone.tap(/^Garden/);
   await expect(phone.button(/Half a thought/)).toBeVisible();
 });
 
-test('leaving the app saves at once', async ({ phone, page }) => {
+test('leaving the app saves at once', async ({ phone }) => {
   await phone.newChapter('Garden');
   await phone.tap('Write today');
   await phone.field('Entry').pressSequentially('Quick');
   await phone.emit('App', 'pause');
-  await page.reload();
+  await phone.restart();
   await phone.tap(/^Garden/);
   await expect(phone.button(/Quick/)).toBeVisible();
 });
@@ -140,7 +140,7 @@ test('the journal comes back when Android cleared the storage of the web view', 
     };
     indexedDB.deleteDatabase('jrnl');
   }, journal);
-  await page.reload();
+  await phone.restart();
   await phone.tap(/^Garden/);
   await expect(page.getByText('Dug.')).toBeVisible();
 });
