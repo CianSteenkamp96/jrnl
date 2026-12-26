@@ -3,12 +3,21 @@ updates:
   - package-ecosystem: npm
     directory: /
     schedule: { interval: monthly }
-    groups: { npm: { patterns: ['*'], update-types: [minor, patch] } }
+    groups: { npm: { patterns: ["*"], update-types: [minor, patch] } }
+    ignore:
+      # A new major version of Capacitor changes the Android project too, so that is done by hand.
+      - { dependency-name: "@capacitor/*", update-types: ["version-update:semver-major"] }
+      # These follow the version of Node.
+      - { dependency-name: "@types/node", update-types: ["version-update:semver-major"] }
   - package-ecosystem: gradle
     directory: /android
     schedule: { interval: monthly }
-    groups: { android: { patterns: ['*'], update-types: [minor, patch] } }
+    groups: { android: { patterns: ["*"], update-types: [minor, patch] } }
+    ignore:
+      # Capacitor decides which major versions of the build tools it works with.
+      - { dependency-name: "gradle-wrapper", update-types: ["version-update:semver-major"] }
+      - { dependency-name: "com.android.tools.build:gradle", update-types: ["version-update:semver-major"] }
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: monthly }
-    groups: { actions: { patterns: ['*'] } }
+    groups: { actions: { patterns: ["*"] } }

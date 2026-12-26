@@ -72,7 +72,10 @@ step('a shared note becomes a chapter');
 const speech = await plugin(page, 'Dictation', 'info');
 assert.equal(typeof speech.available, 'boolean');
 assert.equal(speech.auto, true);
-assert.match((await plugin(page, 'Dictation', 'offline', { language: 'nl-NL' })).state, /^(ready|download|busy|no)$/);
+assert.match(
+  (await plugin(page, 'Dictation', 'offline', { language: 'nl-NL' })).state,
+  /^(ready|download|busy|no)$/,
+);
 shell(`pm grant ${APP} android.permission.RECORD_AUDIO`);
 const heard = await page.evaluate(async () => {
   const { Dictation } = window.Capacitor.Plugins;
@@ -89,14 +92,27 @@ console.log('    dictation:', speech, heard.join(', '));
 assert.equal(heard.at(-1), 'stopped', 'dictation always ends');
 step('dictation starts and stops');
 
-assert.match((await plugin(page, 'DriveAuth', 'authorize', { email: null, interactive: false })).code, /^(TAP|FAILED)$/);
-assert.equal((await plugin(page, 'Updater', 'install', { url: 'https://example.com/other.apk' })).code, 'URL');
+assert.match(
+  (await plugin(page, 'DriveAuth', 'authorize', { email: null, interactive: false })).code,
+  /^(TAP|FAILED)$/,
+);
+assert.equal(
+  (await plugin(page, 'Updater', 'install', { url: 'https://example.com/other.apk' })).code,
+  'URL',
+);
 assert.equal((await plugin(page, 'Guard', 'available')).fingerprint, false);
 assert.equal((await plugin(page, 'Guard', 'check')).code, 'CHANGED');
 step('Drive, updates and fingerprint refuse what they should');
 
 // ---------- the lock
-const hidden = () => /SECURE/.test(shell('dumpsys window windows').split(APP).slice(1).join().match(/ fl=[^\n]*/)?.[0] ?? '');
+const hidden = () =>
+  /SECURE/.test(
+    shell('dumpsys window windows')
+      .split(APP)
+      .slice(1)
+      .join()
+      .match(/ fl=[^\n]*/)?.[0] ?? '',
+  );
 await tap(page, 'Back');
 await tap(page, 'Settings');
 await wait(800);

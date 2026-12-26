@@ -2,16 +2,16 @@
 
 The same words are used in the app, the code and the documentation.
 
-| Word | Meaning |
-|---|---|
-| **Journal** | Everything: all chapters, entries and the bin. |
-| **Chapter** | A title with a colour that holds entries. Any number can be in use at the same time. |
-| **Entry** | What was written in one chapter on one day. There is never a second entry for the same chapter and day. |
-| **Draft** | An entry while it is open for writing (`EntryDraft`). |
-| **Bin** | Deleted chapters and entries, kept for 30 days. |
-| **Tombstone** | What is left of a record after the bin: no words, only the fact that it is gone, so that other devices learn it too. |
-| **Note** | A text from ColorNote that is being imported. A **block** is the part of it that belongs to one date. |
-| **Data file** | `jrnl-data.json` in Drive, which devices sync through. An export has the same format. |
-| **Readable file** | The text file of a chapter in Drive. JRNL writes it and never reads it. |
-| **Base** | The journal as this device and Drive last had it in common. |
-| **Interim / final** | Words that speech recognition may still change, and words that it will not. |
+| Word                | Meaning                                                                                                              |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| **Journal**         | Everything: all chapters, entries and the bin.                                                                       |
+| **Chapter**         | A title with a colour that holds entries. Any number can be in use at the same time.                                 |
+| **Entry**           | What was written in one chapter on one day. There is never a second entry for the same chapter and day.              |
+| **Draft**           | An entry while it is open for writing (`EntryDraft`).                                                                |
+| **Bin**             | Deleted chapters and entries, kept for 30 days.                                                                      |
+| **Tombstone**       | What is left of a record after the bin: no words, only the fact that it is gone, so that other devices learn it too. |
+| **Note**            | A text from ColorNote that is being imported. A **block** is the part of it that belongs to one date.                |
+| **Data file**       | `jrnl-data.json` in Drive, which devices sync through. An export has the same format.                                |
+| **Readable file**   | The text file of a chapter in Drive. JRNL writes it and never reads it.                                              |
+| **Base**            | The journal as this device and Drive last had it in common.                                                          |
+| **Interim / final** | Words that speech recognition may still change, and words that it will not.                                          |

@@ -35,11 +35,11 @@ npm run dev                       # the app in a browser, without the Android pa
 npm run check                     # lint, unit tests, types, build, click-through tests
 ```
 
-| Read | For |
-|---|---|
+| Read                                         | For                                          |
+| -------------------------------------------- | -------------------------------------------- |
 | [docs/architecture.md](docs/architecture.md) | how the code is laid out, and how sync works |
-| [docs/testing.md](docs/testing.md) | what is tested where |
-| [docs/releasing.md](docs/releasing.md) | making a new version |
-| [docs/google-setup.md](docs/google-setup.md) | the one-time setup for Google Drive |
-| [docs/decisions](docs/decisions) | why things are as they are |
-| [GLOSSARY.md](GLOSSARY.md) | what the words mean |
+| [docs/testing.md](docs/testing.md)           | what is tested where                         |
+| [docs/releasing.md](docs/releasing.md)       | making a new version                         |
+| [docs/google-setup.md](docs/google-setup.md) | the one-time setup for Google Drive          |
+| [docs/decisions](docs/decisions)             | why things are as they are                   |
+| [GLOSSARY.md](GLOSSARY.md)                   | what the words mean                          |

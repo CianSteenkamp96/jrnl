@@ -2,11 +2,11 @@
 
 Tests come first: write one that fails, make it pass, then tidy up.
 
-| Where | What | Run |
-|---|---|---|
-| `tests/unit` | The rules, and the app layer with a stand-in clock, disk and Google Drive. Two devices that sync are two objects here. | `npm test` |
-| `tests/e2e` | Clicking through the real app in a browser. `phone.ts` answers for Android over the same bridge that Capacitor uses, and controls the clock. | `npm run test:e2e` |
-| `tests/device` | The app on an Android emulator: the real plugins, sharing, the lock after a restart, an update over an older version. | CI |
+| Where          | What                                                                                                                                         | Run                |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
+| `tests/unit`   | The rules, and the app layer with a stand-in clock, disk and Google Drive. Two devices that sync are two objects here.                       | `npm test`         |
+| `tests/e2e`    | Clicking through the real app in a browser. `phone.ts` answers for Android over the same bridge that Capacitor uses, and controls the clock. | `npm run test:e2e` |
+| `tests/device` | The app on an Android emulator: the real plugins, sharing, the lock after a restart, an update over an older version.                        | CI                 |
 
 CI runs all three on every push, plus lint, types and Android's own lint. It also checks that at least 90% of the lines in `domain` and `app` are tested.
 
