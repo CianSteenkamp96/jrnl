@@ -4,11 +4,12 @@ import { AppLock } from './app/appLock';
 import { Dictator } from './app/dictator';
 import { DriveSync } from './app/driveSync';
 import { JournalStore } from './app/journalStore';
+import { SafeStorage } from './app/safeStorage';
 import { Settings } from './app/settings';
 import { Updates } from './app/updates';
 import { Account } from './platform/account';
 import { openStorage } from './platform/idbStorage';
-import { native } from './platform/native';
+import { fileStorage, native } from './platform/native';
 import { homeScreen } from './ui/screens/home';
 import { importScreen, newImport } from './ui/screens/import';
 import { lockScreen } from './ui/screens/lock';
@@ -19,7 +20,7 @@ const SYNC_AFTER = 10_000;
 
 async function start(root: HTMLElement) {
   const clock = { now: () => Date.now() };
-  const storage = await openStorage();
+  const storage = new SafeStorage(await openStorage(), native ? fileStorage : await openStorage('copy'));
   const [store, lock, settings] = await Promise.all([
     JournalStore.open(storage, clock),
     AppLock.open(storage, clock),
@@ -89,6 +90,7 @@ async function start(root: HTMLElement) {
       lock.left(); // first, so that nothing can get in its way
       ui.pause();
       ui.background();
+      void storage.flush();
     } else lock.returned();
     if (lock.locked) return showLock();
     if (!here) return;
@@ -103,8 +105,6 @@ async function start(root: HTMLElement) {
     console.error(e.reason);
     ui.toast('Something could not be saved. Is there space left on the phone?');
   });
-  // Ask Android not to clear the journal when the phone runs out of space.
-  void navigator.storage?.persist?.();
   await takeShared();
   backUp();
 }

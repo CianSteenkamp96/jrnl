@@ -1,0 +1,62 @@
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { SafeStorage } from '../../src/app/safeStorage';
+import { MemoryStorage } from './fakes';
+
+let main: MemoryStorage;
+let copy: MemoryStorage;
+let storage: SafeStorage;
+beforeEach(() => {
+  vi.useFakeTimers();
+  main = new MemoryStorage();
+  copy = new MemoryStorage();
+  storage = new SafeStorage(main, copy);
+});
+afterEach(() => vi.useRealTimers());
+
+test('a value is in the first place at once, and in the second a little later', async () => {
+  const writes = vi.spyOn(copy, 'set');
+  await storage.set('journal', 'one');
+  await storage.set('journal', 'two');
+  expect(main.data.get('journal')).toBe('"two"');
+  expect(writes).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(copy.data.get('journal')).toBe('"two"');
+  expect(writes).toHaveBeenCalledTimes(1);
+});
+test('going to the background does not wait for that', async () => {
+  await storage.set('journal', 'one');
+  await storage.set('lock', null);
+  await storage.flush();
+  expect([...copy.data]).toEqual([
+    ['journal', '"one"'],
+    ['lock', 'null'],
+  ]);
+});
+test('when Android cleared the first place, everything comes back from the second', async () => {
+  await storage.set('journal', 'words');
+  await storage.set('lock', 'password');
+  await storage.flush();
+  main.data.clear();
+  const again = new SafeStorage(main, copy);
+  expect(await again.get('journal')).toBe('words');
+  expect(await again.get('lock')).toBe('password');
+  expect(main.data.get('journal')).toBe('"words"');
+});
+test('the first place wins, also when it says that there is nothing', async () => {
+  copy.data.set('lock', '"old"');
+  main.data.set('lock', 'null');
+  expect(await storage.get('lock')).toBeNull();
+  expect(await storage.get('other')).toBeUndefined();
+});
+test('a second place that does not work is no reason to fail, and is tried again', async () => {
+  copy.fail = true;
+  copy.get = async () => {
+    throw new Error('unreadable');
+  };
+  expect(await storage.get('journal')).toBeUndefined();
+  await storage.set('journal', 'one');
+  await storage.flush();
+  copy.fail = false;
+  await storage.flush();
+  expect(copy.data.get('journal')).toBe('"one"');
+});

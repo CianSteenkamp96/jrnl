@@ -5,6 +5,7 @@ import { App } from '@capacitor/app';
 import { Capacitor, type PluginListenerHandle, registerPlugin } from '@capacitor/core';
 import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
+import type { Storage } from '../app/ports';
 
 type Listen<Events> = {
   addListener<K extends keyof Events & string>(
@@ -81,6 +82,22 @@ export const native: Native | null = Capacitor.isNativePlatform()
   : null;
 
 export const errorCode = (e: unknown): string => (e as { code?: string } | null)?.code ?? '';
+
+/** Values in files that belong to the app, for SafeStorage. */
+export const fileStorage: Storage = {
+  get: async (key) => {
+    const file = { path: `copy-${key}.json`, directory: Directory.Data, encoding: Encoding.UTF8 };
+    return JSON.parse(String((await Filesystem.readFile(file)).data));
+  },
+  set: async (key, value) => {
+    await Filesystem.writeFile({
+      path: `copy-${key}.json`,
+      directory: Directory.Data,
+      encoding: Encoding.UTF8,
+      data: JSON.stringify(value),
+    });
+  },
+};
 
 /** Hand a text file to the person: Android's share menu, or a download in a browser. */
 export async function giveFile(name: string, data: string): Promise<void> {

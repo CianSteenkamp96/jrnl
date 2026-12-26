@@ -23,7 +23,7 @@ const METHODS: Record<string, string[]> = {
   Guard: ['available', 'trust', 'check', 'hide'],
   SharedText: ['take'],
   Updater: ['install'],
-  Filesystem: ['writeFile'],
+  Filesystem: ['writeFile', 'readFile'],
   Share: ['share'],
 };
 

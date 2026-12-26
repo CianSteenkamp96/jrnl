@@ -122,3 +122,21 @@ test('the back button of the phone goes back, and leaves the app from home', asy
   await phone.emit('App', 'backButton');
   expect(await phone.calls('App.minimizeApp')).toHaveLength(1);
 });
+
+test('the journal comes back when Android cleared the storage of the web view', async ({ phone, page }) => {
+  await phone.newChapter('Garden');
+  await phone.write('Dug.');
+  await phone.away(1000);
+  const copies = await phone.calls('Filesystem.writeFile');
+  const journal = copies.filter((c) => c.path === 'copy-journal.json').at(-1)?.data;
+  await page.addInitScript((data) => {
+    window.android.answers['Filesystem.readFile'] = ({ path }: { path: string }) => {
+      if (path !== 'copy-journal.json') throw new Error('There is no such file');
+      return { data };
+    };
+    indexedDB.deleteDatabase('jrnl');
+  }, journal);
+  await page.reload();
+  await phone.tap(/^Garden/);
+  await expect(page.getByText('Dug.')).toBeVisible();
+});

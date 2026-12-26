@@ -54,7 +54,6 @@ shot('2-writing');
 await tap(page, 'Done');
 await page.locator('.entry').waitFor();
 step('an entry can be written');
-console.log('    storage is kept for good:', await page.evaluate(() => navigator.storage.persisted()));
 
 // ---------- text from another app
 shell(`am start -W -n ${APP}/.MainActivity -a android.intent.action.SEND -t text/plain --es android.intent.extra.SUBJECT 'Holiday' --es android.intent.extra.TEXT '2025/01/12 Landed late.
@@ -134,6 +133,19 @@ await page.getByLabel('Password', { exact: true }).fill('geheim');
 await tap(page, 'Unlock');
 await page.getByRole('button', { name: /^Garden/ }).waitFor();
 step('the lock holds after a restart');
+
+// ---------- Android clears the web view's storage because the phone is full
+shell('input keyevent KEYCODE_HOME');
+await wait(2000);
+shell(`am force-stop ${APP}`);
+shell(`run-as ${APP} rm -rf app_webview`);
+open();
+page = await connect('.lock');
+await page.getByLabel('Password', { exact: true }).fill('geheim');
+await tap(page, 'Unlock');
+await page.getByRole('button', { name: /^Garden/ }).waitFor();
+await page.getByRole('button', { name: /^Holiday/ }).waitFor();
+step('the journal and the password survive losing the storage of the web view');
 
 // ---------- a newer version over this one
 const version = () => shell(`dumpsys package ${APP}`).match(/versionName=(\S+)/)[1];

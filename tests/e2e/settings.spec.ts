@@ -69,8 +69,12 @@ test('an export can be restored on an empty phone', async ({ phone, page }) => {
   await phone.tap('Back');
   await phone.tap('Settings');
   await phone.tap(/^Export/);
-  await expect.poll(async () => (await phone.calls('Filesystem.writeFile')).length).toBe(1);
-  const [file] = (await phone.calls('Filesystem.writeFile')) as { path: string; data: string }[];
+  const files = async () =>
+    ((await phone.calls('Filesystem.writeFile')) as { path: string; data: string }[]).filter(
+      (f) => !f.path.startsWith('copy-'),
+    );
+  await expect.poll(async () => (await files()).length).toBe(1);
+  const [file] = await files();
   expect(file?.path).toBe('jrnl-2026-12-26.json');
   await page.evaluate(
     () =>
