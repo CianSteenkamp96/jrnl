@@ -1,6 +1,7 @@
 import type { Storage } from './ports';
 
-const LATER = 5000;
+/** The journal is big and changes with every pause in typing, so it waits a little. The rest goes at once. */
+const LATER: Record<string, number> = { journal: 5000 };
 /** Where the second place lists the values that the first one could not write. */
 const AHEAD = 'ahead';
 
@@ -16,6 +17,7 @@ export class SafeStorage implements Storage {
   /** Values that are newer in the second place, because the first one failed. */
   private ahead: Promise<Set<string>> | null = null;
   private timer: ReturnType<typeof setTimeout> | undefined;
+  private due = Number.POSITIVE_INFINITY;
   private flushing: Promise<void> = Promise.resolve();
 
   constructor(
@@ -67,22 +69,30 @@ export class SafeStorage implements Storage {
   private copyLater(key: string, value: unknown) {
     this.known.add(key);
     this.waiting.set(key, value);
-    this.timer ??= setTimeout(() => void this.flush(), LATER);
+    const wait = LATER[key] ?? 0;
+    if (wait >= this.due) return;
+    clearTimeout(this.timer);
+    this.due = wait;
+    this.timer = setTimeout(() => void this.flush(), wait);
   }
 
   /** Bring the second place up to date now. Never rejects; what did not work is tried again next time. */
   flush(): Promise<void> {
     clearTimeout(this.timer);
-    this.timer = undefined;
-    this.flushing = this.flushing.then(async () => {
-      for (const [key, value] of [...this.waiting]) {
-        try {
-          await this.copy.set(key, value);
-          if (this.waiting.get(key) === value) this.waiting.delete(key);
-        } catch (e) {
-          console.error('The second copy could not be written', e);
-        }
+    this.due = Number.POSITIVE_INFINITY;
+    const write = async ([key, value]: [string, unknown]) => {
+      try {
+        await this.copy.set(key, value);
+        if (this.waiting.get(key) === value) this.waiting.delete(key);
+      } catch (e) {
+        console.error('The second copy could not be written', e);
       }
+    };
+    this.flushing = this.flushing.then(async () => {
+      const values = [...this.waiting];
+      // All in one go: in the background, Android may stop the app before a second round.
+      await Promise.all(values.filter(([key]) => key !== AHEAD).map(write));
+      await Promise.all(values.filter(([key]) => key === AHEAD).map(write));
     });
     return this.flushing;
   }

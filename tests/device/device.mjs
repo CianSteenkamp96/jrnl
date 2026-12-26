@@ -135,8 +135,17 @@ await page.getByRole('button', { name: /^Garden/ }).waitFor();
 step('the lock holds after a restart');
 
 // ---------- Android clears the web view's storage because the phone is full
+await tap(page, 'Write today');
+await page.getByLabel('Entry', { exact: true }).fill('The last words.');
 shell('input keyevent KEYCODE_HOME');
-await wait(2000);
+const copies = () => shell(`run-as ${APP} sh -c 'cat files/copy-*.json' 2>&1`);
+const began = Date.now();
+while (!copies().includes('The last words.') && Date.now() - began < 20_000) await wait(250);
+console.log(
+  `    the second copy was ready after ${Date.now() - began} ms:`,
+  shell(`run-as ${APP} ls -l files`),
+);
+assert.ok(copies().includes('The last words.') && copies().includes('"hash"'));
 shell(`am force-stop ${APP}`);
 shell(`run-as ${APP} rm -rf app_webview`);
 open();
@@ -157,6 +166,6 @@ page = await connect('.lock');
 await page.getByLabel('Password', { exact: true }).fill('geheim');
 await tap(page, 'Unlock');
 await page.getByRole('button', { name: /^Holiday/ }).click();
-assert.equal(await page.locator('.entry').count(), 2);
+assert.equal(await page.locator('.entry').count(), 3);
 step(`the journal survives an update from ${before} to ${version()}`);
 await device.close();

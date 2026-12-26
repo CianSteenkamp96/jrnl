@@ -23,6 +23,25 @@ test('a value is in the first place at once, and in the second a little later', 
   expect(copy.data.get('journal')).toBe('"two"');
   expect(writes).toHaveBeenCalledTimes(1);
 });
+test('small values, such as the password, go to the second place at once', async () => {
+  main.data.set('settings', '"kept"');
+  await storage.set('lock', 'password');
+  await storage.get('settings');
+  await vi.advanceTimersByTimeAsync(0);
+  expect([...copy.data.keys()].sort()).toEqual(['lock', 'settings']);
+});
+test('all values are handed over in one go, since Android may stop the app any moment', async () => {
+  await storage.set('journal', 'one');
+  await storage.set('lock', 'two');
+  const started: string[] = [];
+  copy.set = async (key) => {
+    started.push(key);
+    await new Promise(() => {});
+  };
+  void storage.flush();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(started).toEqual(['journal', 'lock']);
+});
 test('going to the background does not wait for that', async () => {
   await storage.set('journal', 'one');
   await storage.set('lock', null);
