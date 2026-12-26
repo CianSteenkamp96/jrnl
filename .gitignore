@@ -1,0 +1,14 @@
+node_modules/
+dist/
+coverage/
+test-results/
+playwright-report/
+shots/
+*.apk
+
+# never commit keys
+*.p12
+*.jks
+*.keystore
+*.env
+client_secret*.json

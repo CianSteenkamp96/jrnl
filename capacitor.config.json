@@ -1,0 +1,6 @@
+{
+  "appId": "io.github.ciansteenkamp96.jrnl",
+  "appName": "JRNL",
+  "webDir": "dist",
+  "plugins": { "SystemBars": { "initialViewportFitValueHint": "cover" } }
+}

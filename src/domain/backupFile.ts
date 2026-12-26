@@ -1,0 +1,59 @@
+// The JSON file in Google Drive and in an export. What is read here comes from outside the app,
+// so it is checked in full before it gets near the journal.
+
+import { isDate } from './dates';
+import { COLORS, entryKey, type Journal } from './journal';
+
+const VERSION = 1;
+
+export const writeBackup = (journal: Journal): string =>
+  JSON.stringify({ app: 'jrnl', version: VERSION, journal });
+
+type Obj = Record<string, unknown>;
+const isObj = (x: unknown): x is Obj => typeof x === 'object' && x !== null && !Array.isArray(x);
+const isStr = (x: unknown): x is string => typeof x === 'string';
+const isNum = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
+const stamped = (r: Obj) => isNum(r.updatedAt) && (r.gone === undefined || r.gone === true);
+
+const chapterOk = (key: string, r: Obj) =>
+  r.id === key &&
+  isStr(r.title) &&
+  (COLORS as readonly unknown[]).includes(r.color) &&
+  isNum(r.createdAt) &&
+  (r.deletedAt === null || isNum(r.deletedAt));
+const dayOk = (r: Obj, chapters: Obj) =>
+  isStr(r.chapterId) &&
+  Object.hasOwn(chapters, r.chapterId) &&
+  isStr(r.date) &&
+  isDate(r.date) &&
+  isStr(r.text);
+
+const all = (map: Obj, ok: (key: string, record: Obj) => boolean) =>
+  Object.entries(map).every(([key, r]) => isObj(r) && stamped(r) && ok(key, r));
+
+/** Throws an Error whose message can be shown as it is. */
+export function readBackup(text: string): Journal {
+  let file: unknown;
+  try {
+    file = JSON.parse(text);
+  } catch {
+    file = null;
+  }
+  if (!isObj(file) || file.app !== 'jrnl' || !isNum(file.version))
+    throw new Error('This is not a JRNL backup.');
+  if (file.version > VERSION) throw new Error('This backup needs a newer version of JRNL.');
+  if (!isObj(file.journal)) throw new Error('This is not a JRNL backup.');
+  const { chapters, entries, bin } = file.journal;
+  const good =
+    isObj(chapters) &&
+    isObj(entries) &&
+    isObj(bin) &&
+    all(chapters, chapterOk) &&
+    all(
+      entries,
+      (key, r) => dayOk(r, chapters) && key === entryKey(r.chapterId as string, r.date as string),
+    ) &&
+    all(bin, (key, r) => r.id === key && dayOk(r, chapters) && isNum(r.deletedAt));
+  if (!good) throw new Error('This backup is damaged, so nothing was changed.');
+  return { chapters, entries, bin } as unknown as Journal;
+}
