@@ -13,7 +13,12 @@ export function mergeText(base: string, older: string, newer: string): string {
   if (older.startsWith(newer)) return older;
   if (newer.startsWith(older)) return newer;
   if (older.startsWith(base) && newer.startsWith(base)) {
-    return joinTexts(base, older.slice(base.length).trim(), newer.slice(base.length).trim());
+    const [a, b] = [older.slice(base.length), newer.slice(base.length)];
+    // Text that goes on in the same paragraph may not be torn apart, perhaps in the middle of a word.
+    const goesOn = (added: string) => base !== '' && !added.startsWith('\n');
+    if (!goesOn(a) && !goesOn(b)) return joinTexts(base, a.trim(), b.trim());
+    if (!goesOn(b)) return joinTexts(older, b.trim());
+    if (!goesOn(a)) return joinTexts(newer, a.trim());
   }
   return joinTexts(newer, OTHER_VERSION, older);
 }

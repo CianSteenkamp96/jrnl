@@ -172,3 +172,19 @@ describe('a Drive copy written by a device that had missed the last one', () => 
     expect(text(merge(removed, removed, base()))).toBeUndefined();
   });
 });
+
+describe('a sentence that went on while another device added something', () => {
+  test('stays in one piece', () => {
+    expect(mergeText('I am hap', 'I am hap\n\nElsewhere', 'I am happy today')).toBe(
+      'I am happy today\n\nElsewhere',
+    );
+    expect(mergeText('I am hap', 'I am happy today', 'I am hap\n\nElsewhere')).toBe(
+      'I am happy today\n\nElsewhere',
+    );
+  });
+  test('and when it went on differently on both, both are kept whole', () => {
+    const merged = mergeText('I am hap', 'I am happy', 'I am hapless');
+    expect(merged).toContain('I am happy');
+    expect(merged).toContain('I am hapless');
+  });
+});

@@ -1,9 +1,10 @@
-import { readBackup, writeBackup } from '../domain/backupFile';
+import { readDataFile, writeBackup } from '../domain/backupFile';
 import { chapterText, fileName } from '../domain/chapterText';
-import { chapters, type Journal } from '../domain/journal';
+import { chapters, emptyJournal, type Journal } from '../domain/journal';
 import { merge, sameJournal } from '../domain/merge';
 import type { JournalStore } from './journalStore';
 import { type Clock, DriveError, type DriveFile, type DriveFiles, type SyncProblem } from './ports';
+import type { Seen, Uploads } from './uploads';
 
 export type SyncState = { lastSync: number | null } & (
   | { status: 'idle' | 'syncing' }
@@ -33,6 +34,7 @@ export class DriveSync {
     private readonly store: JournalStore,
     private readonly files: DriveFiles,
     private readonly clock: Clock,
+    private readonly uploads: Uploads,
     lastSync: number | null = null,
     private readonly onState: (state: SyncState) => void = () => {},
   ) {
@@ -77,16 +79,29 @@ export class DriveSync {
     const [data, ...extra] = kind('data');
 
     // Two phones can each have made a data file at the same moment; read them all, keep the oldest.
-    const copies: Journal[] = [];
-    for (const f of data ? [data, ...extra] : []) copies.push(readBackup(await this.files.read(f.id)));
+    const copies: ReturnType<typeof readDataFile>[] = [];
+    for (const f of data ? [data, ...extra] : []) copies.push(readDataFile(await this.files.read(f.id)));
+    if (!this.store.base) await this.uploads.forget(); // another account
+
+    const missed = await Promise.all(copies.map((copy) => this.uploads.missed(copy.seen)));
+    const seen: Seen = {};
+    for (const copy of copies)
+      for (const [device, n] of Object.entries(copy.seen)) seen[device] = Math.max(n, seen[device] ?? 0);
 
     const sent = this.store.journal;
-    const merged = copies.reduce((doc, copy) => merge(this.store.base, doc, copy), sent);
+    const merged = copies.reduce(
+      (doc, copy, i) => merge(missed[i] ?? this.store.base, doc, copy.journal),
+      sent,
+    );
     const folder = kind('folder')[0]?.id ?? (await this.files.createFolder('JRNL', { jrnl: 'folder' }));
-    const body = writeBackup(merged);
+    const before = copies[0]?.journal ?? emptyJournal();
+    const upload = !data || !sameJournal(merged, before);
+    const body = writeBackup(merged, await this.uploads.next(seen));
     if (!data) await this.files.create({ ...DATA, parent: folder, body });
-    else if (!sameJournal(merged, copies[0] as Journal)) await this.files.update(data.id, { ...DATA, body });
+    else if (upload) await this.files.update(data.id, { ...DATA, body });
     await this.store.adopt(sent, merged);
+    if (missed.some(Boolean)) await this.uploads.forget();
+    if (upload) await this.uploads.done(before);
 
     for (const f of extra) await this.files.trash(f.id);
     await this.writeReadable(merged, folder, kind('chapter'));

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, test } from 'vitest';
 import { DriveSync } from '../../src/app/driveSync';
 import { JournalStore } from '../../src/app/journalStore';
 import { DriveError } from '../../src/app/ports';
+import { Uploads } from '../../src/app/uploads';
 import * as j from '../../src/domain/journal';
 import { FakeClock, FakeDrive, MemoryStorage } from './fakes';
 
@@ -14,8 +15,9 @@ beforeEach(() => {
 });
 
 async function phone() {
-  const store = await JournalStore.open(new MemoryStorage(), clock);
-  const sync = new DriveSync(store, drive, clock);
+  const storage = new MemoryStorage();
+  const store = await JournalStore.open(storage, clock);
+  const sync = new DriveSync(store, drive, clock, new Uploads(storage));
   const change = (fn: (doc: j.Journal, now: number) => j.Journal) => {
     clock.tick(1000);
     return store.change(fn);
@@ -211,27 +213,36 @@ describe('when things go wrong', () => {
   });
 });
 
-test('two phones that upload at the same moment both keep their words', async () => {
-  const [a, b] = [await phone(), await phone()];
-  await a.chapter('g', 'Garden');
-  await a.write('g', 'Start.');
-  await a.sync.run();
-  await b.sync.run();
-  await b.write('g', 'From B.');
-  await a.write('g', 'From A.');
-  let once = true;
-  drive.hook = async (call) => {
-    if (!once || !call.startsWith('update jrnl')) return;
-    once = false;
-    await a.sync.run(); // A is done while B is still uploading
-  };
-  await b.sync.run();
-  drive.hook = () => {};
-  for (let i = 0; i < 2; i++) {
+test.each([
+  ['the older', 'b', 'a'],
+  ['the newer', 'a', 'b'],
+])(
+  'two phones that upload at the same moment both keep their words; %s words come last',
+  async (_, first, second) => {
+    const [a, b] = [await phone(), await phone()];
+    await a.chapter('g', 'Garden');
+    await a.write('g', 'Start.');
     await a.sync.run();
     await b.sync.run();
-  }
-  expect(a.read('g')).toContain('From A.');
-  expect(a.read('g')).toContain('From B.');
-  expect(b.read('g')).toBe(a.read('g'));
-});
+    for (const name of [first, second]) {
+      if (name === 'a') await a.write('g', 'From A.');
+      else await b.write('g', 'From B.');
+    }
+    let once = true;
+    drive.hook = async (call) => {
+      if (!once || !call.startsWith('update jrnl')) return;
+      once = false;
+      await a.sync.run(); // A is done while B is still uploading
+    };
+    await b.sync.run();
+    drive.hook = () => {};
+    for (let i = 0; i < 2; i++) {
+      await a.sync.run();
+      await b.sync.run();
+    }
+    expect(a.read('g')).toContain('From A.');
+    expect(a.read('g')).toContain('From B.');
+    expect(b.read('g')).toBe(a.read('g'));
+    expect(a.read('g')?.match(/From A/g)).toHaveLength(1);
+  },
+);

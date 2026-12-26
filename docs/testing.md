@@ -2,6 +2,8 @@
 
 Tests come first: write one that fails, make it pass, then tidy up.
 
+`tests/unit/devices.test.ts` lets three devices write, delete and sync in random order. When it fails it names the seed and shows what happened, so the same run can be repeated.
+
 | Where          | What                                                                                                                                         | Run                |
 | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ------------------ |
 | `tests/unit`   | The rules, and the app layer with a stand-in clock, disk and Google Drive. Two devices that sync are two objects here.                       | `npm test`         |

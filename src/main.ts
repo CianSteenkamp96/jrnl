@@ -7,6 +7,7 @@ import { JournalStore } from './app/journalStore';
 import { SafeStorage } from './app/safeStorage';
 import { Settings } from './app/settings';
 import { Updates } from './app/updates';
+import { Uploads } from './app/uploads';
 import { Account } from './platform/account';
 import { openStorage } from './platform/idbStorage';
 import { fileStorage, native } from './platform/native';
@@ -27,7 +28,8 @@ async function start(root: HTMLElement) {
     Settings.open(storage, navigator.language),
   ]);
   const account = new Account(native?.driveAuth ?? null, settings, store);
-  const sync = new DriveSync(store, account.drive, clock, settings.get('lastSync'), (state) => {
+  const uploads = new Uploads(storage);
+  const sync = new DriveSync(store, account.drive, clock, uploads, settings.get('lastSync'), (state) => {
     if (state.status === 'idle' && account.email) void settings.set({ lastSync: state.lastSync });
     ui.refresh();
   });

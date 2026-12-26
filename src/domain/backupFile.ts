@@ -6,8 +6,9 @@ import { COLORS, entryKey, type Journal } from './journal';
 
 const VERSION = 1;
 
-export const writeBackup = (journal: Journal): string =>
-  JSON.stringify({ app: 'jrnl', version: VERSION, journal });
+/** `seen` is only in the file in Drive, see app/uploads.ts. */
+export const writeBackup = (journal: Journal, seen?: Record<string, number>): string =>
+  JSON.stringify({ app: 'jrnl', version: VERSION, seen, journal });
 
 type Obj = Record<string, unknown>;
 const isObj = (x: unknown): x is Obj => typeof x === 'object' && x !== null && !Array.isArray(x);
@@ -32,7 +33,9 @@ const all = (map: Obj, ok: (key: string, record: Obj) => boolean) =>
   Object.entries(map).every(([key, r]) => isObj(r) && stamped(r) && ok(key, r));
 
 /** Throws an Error whose message can be shown as it is. */
-export function readBackup(text: string): Journal {
+export const readBackup = (text: string): Journal => readDataFile(text).journal;
+
+export function readDataFile(text: string): { journal: Journal; seen: Record<string, number> } {
   let file: unknown;
   try {
     file = JSON.parse(text);
@@ -55,5 +58,9 @@ export function readBackup(text: string): Journal {
     ) &&
     all(bin, (key, r) => r.id === key && dayOk(r, chapters) && isNum(r.deletedAt));
   if (!good) throw new Error('This backup is damaged, so nothing was changed.');
-  return { chapters, entries, bin } as unknown as Journal;
+  const seen = isObj(file.seen) ? Object.entries(file.seen).filter(([, n]) => isNum(n)) : [];
+  return {
+    journal: { chapters, entries, bin } as unknown as Journal,
+    seen: Object.fromEntries(seen) as Record<string, number>,
+  };
 }

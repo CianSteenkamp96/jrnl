@@ -46,7 +46,10 @@ The merge (`src/domain/merge.ts`) follows one rule: words are never lost.
 - Both added to the same entry: both additions are kept, oldest first.
 - Both rewrote the same entry: both versions are kept, with a line between them.
 - Edited on one side, deleted on the other: the edit wins. Writing in a chapter that was deleted elsewhere brings it back.
-- A data file that is older than the base was overwritten by a device that had missed our upload. Our version is then sent again, together with any words in that file that we do not know.
+- Text that goes on in the same paragraph stays in one piece; what the other side added comes after it.
+- A data file with records that are older than the base was made by a device that had missed our upload. Our version is then sent again, together with any words in that file that we do not know.
+
+Drive cannot refuse an upload because somebody else was first, so of two uploads at the same moment only the last one stays. The data file therefore lists how many uploads of each device its writer had seen (`src/app/uploads.ts`). A device that finds one of its own uploads missing merges with what the file held before that upload, not with the base.
 
 Files are found by a label that only JRNL can see, not by name or place, so the folder can be moved or renamed. A data file that JRNL cannot read is never overwritten.
 

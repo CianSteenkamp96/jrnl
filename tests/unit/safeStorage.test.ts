@@ -87,3 +87,27 @@ test('reading while a newer value is being saved does not bring the old one back
   await storage.flush();
   expect(copy.data.get('journal')).toBe('"new"');
 });
+
+test('when only the first place fails, the newer value in the second one counts after a restart', async () => {
+  await storage.set('journal', 'old');
+  await storage.flush();
+  main.fail = true;
+  await expect(storage.set('journal', 'new')).rejects.toThrow('disk is full');
+  await vi.advanceTimersByTimeAsync(0); // at once: the person may well restart the app now
+  main.fail = false;
+  const again = new SafeStorage(main, copy);
+  expect(await again.get('journal')).toBe('new');
+  expect(main.data.get('journal')).toBe('"new"');
+
+  await again.set('journal', 'newest');
+  expect(await new SafeStorage(main, copy).get('journal')).toBe('newest');
+});
+test('once the first place works again, it counts again', async () => {
+  main.fail = true;
+  await storage.set('journal', 'one').catch(() => {});
+  main.fail = false;
+  await storage.set('journal', 'two');
+  await storage.flush();
+  main.data.set('journal', '"three"');
+  expect(await new SafeStorage(main, copy).get('journal')).toBe('three');
+});
