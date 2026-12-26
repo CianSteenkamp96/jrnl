@@ -3,7 +3,7 @@
 1. Set the version in `package.json` with `npm version 1.2.3 --no-git-tag-version`, and commit it.
 2. `git tag v1.2.3 && git push origin main v1.2.3`
 
-GitHub then runs all checks, signs the app and publishes it as a release. The app offers it within a day, or at once with **Settings → Check for updates**.
+GitHub then runs all checks, signs the app and publishes it as a release, with the text and QR code of `.github/release-notes.md` on its page. The QR code always leads to the newest version. The app offers it within a day, or at once with **Settings → Check for updates**.
 
 ## The signing key
 
