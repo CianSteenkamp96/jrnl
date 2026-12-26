@@ -3,11 +3,15 @@ package io.github.ciansteenkamp96.jrnl;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assert.fail;
 
 import java.io.IOException;
 import java.net.HttpURLConnection;
 import java.net.Socket;
 import java.net.URL;
+import java.util.ArrayList;
+import java.util.Arrays;
+import java.util.List;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
@@ -59,6 +63,32 @@ public class CallbackServerTest {
             assertEquals(200, get("/auth/callback?state=right&code=y"));
         }
         assertEquals("state=right&code=y", answers.poll(3, TimeUnit.SECONDS));
+    }
+
+    @Test
+    public void nobodyCanKeepTheBrowserWaiting() throws Exception {
+        List<Socket> rude = new ArrayList<>();
+        try {
+            for (int i = 0; i < 5; i++) {
+                rude.add(new Socket("127.0.0.1", server.port()));
+                rude.get(i).getOutputStream().write('G');
+            }
+            assertEquals(200, get("/auth/callback?state=right&code=y"));
+        } finally {
+            for (Socket s : rude) s.close();
+        }
+    }
+
+    @Test
+    public void hangsUpOnSomebodyWhoNeverStopsTalking() throws Exception {
+        try (Socket s = new Socket("127.0.0.1", server.port())) {
+            byte[] noise = new byte[8192];
+            Arrays.fill(noise, (byte) 'x');
+            for (int i = 0; i < 1000; i++) s.getOutputStream().write(noise);
+            fail("it took everything");
+        } catch (IOException hungUp) {
+            assertEquals(200, get("/auth/callback?state=right&code=y"));
+        }
     }
 
     @Test

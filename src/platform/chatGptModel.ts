@@ -52,6 +52,8 @@ async function* events(body: ReadableStream<Uint8Array>): AsyncGenerator<StreamE
 /** The models of OpenAI, on the ChatGPT plan of the person. */
 export class ChatGptModel implements ChatModel {
   private models: { id: string; name: string }[] | null = null;
+  /** The account that offers these models. */
+  private modelsOf: string | null = null;
 
   constructor(
     private readonly account: ChatGptAccount,
@@ -74,8 +76,10 @@ export class ChatGptModel implements ChatModel {
   }
 
   async list(): Promise<{ id: string; name: string }[]> {
-    if (!this.models) {
+    if (!this.models || this.modelsOf !== this.account.id) {
+      const { id } = this.account;
       const { models } = await (await this.call('/models')).json();
+      this.modelsOf = id;
       this.models = (models as { slug: string; display_name: string; visibility: string }[])
         .filter((m) => m.visibility === 'list')
         .map((m) => ({ id: m.slug, name: m.display_name }));
@@ -115,7 +119,8 @@ export class ChatGptModel implements ChatModel {
     if (!res.body) throw brokeOff;
     try {
       for await (const e of events(res.body)) {
-        if (e.type === 'response.output_text.delta') onText(e.delta ?? '');
+        if (e.type === 'response.output_text.delta' || e.type === 'response.refusal.delta')
+          onText(e.delta ?? '');
         else if (e.type === 'response.completed') return;
         else if (e.type === 'response.incomplete') throw brokeOff;
         else if (e.type === 'response.failed') throw explain(e.response?.error ?? {});

@@ -12,6 +12,16 @@ const USE_PLAN = 'chatgpt.tokens.use.direct';
 const SCOPE = `openid profile email offline_access resource.invoke ${USE_PLAN}`;
 /** Only for the first time; OpenAI then hands out an id for this phone. */
 const NEW_CLIENT = 'dynamic_agent_client';
+/** Only these mean that the connection is over. Anything else may just be a network that is in the way. */
+const OVER = [
+  'invalid_grant',
+  'invalid_client',
+  'invalid_refresh_token',
+  'token_expired',
+  'refresh_token_expired',
+  'refresh_token_invalidated',
+  'refresh_token_reused',
+];
 
 interface Saved {
   /** Tells this phone apart from others. Stays the same, also after disconnecting. */
@@ -74,6 +84,10 @@ export class ChatGptAccount {
   }
   get connected() {
     return this.saved.tokens !== null;
+  }
+  /** Something that differs between accounts. */
+  get id() {
+    return this.saved.known?.idToken ?? null;
   }
   get email() {
     return this.saved.known?.email ?? null;
@@ -153,9 +167,11 @@ export class ChatGptAccount {
     const code = typeof error === 'string' ? error : error?.code;
     // OpenAI does not know this phone any more: be a new one the next time.
     if (code === 'invalid_client') await this.save({ known: null, tokens: null });
-    if (res.status >= 500 || res.status === 429)
-      throw new ModelError('failed', `OpenAI has a problem (${res.status}). Please try again later.`);
-    throw new ModelError('signin', `Please connect ChatGPT again. (${code ?? res.status})`);
+    if (OVER.includes(code)) throw new ModelError('signin', `Please connect ChatGPT again. (${code})`);
+    throw new ModelError(
+      'failed',
+      `OpenAI did not answer well (${code ?? res.status}). Please try again later.`,
+    );
   }
 
   /** A token for a request. With `refused`, a new one instead of that one. */
@@ -173,10 +189,15 @@ export class ChatGptAccount {
     try {
       const client_id = this.saved.known?.clientId ?? '';
       const answer = await this.tokens({ grant_type: 'refresh_token', client_id, refresh_token: refresh });
+      if (this.saved.tokens?.refresh !== refresh) {
+        await this.revoke(answer.refresh_token, client_id);
+        throw new ModelError('signin', 'ChatGPT was disconnected.');
+      }
       await this.save({ tokens: this.lasting(answer) });
       return answer.access_token;
     } catch (e) {
-      if (e instanceof ModelError && e.problem === 'signin') await this.save({ tokens: null });
+      const current = this.saved.tokens?.refresh === refresh;
+      if (current && e instanceof ModelError && e.problem === 'signin') await this.save({ tokens: null });
       throw e;
     }
   }
@@ -184,8 +205,10 @@ export class ChatGptAccount {
   async disconnect(): Promise<void> {
     const { tokens, known } = this.saved;
     await this.save({ tokens: null, known: null });
-    if (!tokens || !known) return;
-    const form = { token: tokens.refresh, token_type_hint: 'refresh_token', client_id: known.clientId };
+    if (tokens && known) await this.revoke(tokens.refresh, known.clientId);
+  }
+  private async revoke(token: string, client_id: string) {
+    const form = { token, token_type_hint: 'refresh_token', client_id };
     await this.post(REVOKE, form).catch(() => {}); // offline: the token runs out by itself
   }
 }

@@ -1,13 +1,15 @@
 package io.github.ciansteenkamp96.jrnl;
 
-import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
-import java.io.InputStreamReader;
+import java.io.InputStream;
 import java.net.InetAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 
 /**
@@ -21,6 +23,12 @@ class CallbackServer {
         "<!doctype html><meta name=viewport content='width=device-width'><title>JRNL</title>" +
         "<body style='font:18px sans-serif;padding:32px'><p>You can go back to JRNL now.";
 
+    /** What a visitor may take, in ms and in bytes. */
+    private static final int TIME = 5000;
+    private static final int MOST = 16_384;
+
+    private final Semaphore visitors = new Semaphore(16);
+    private final AtomicBoolean done = new AtomicBoolean();
     private final ServerSocket socket;
     private final String state;
     private final Consumer<String> answered;
@@ -47,24 +55,47 @@ class CallbackServer {
 
     private void serve() {
         while (!socket.isClosed()) {
-            try (Socket visitor = socket.accept()) {
-                String query = read(visitor);
-                reply(visitor, query != null);
-                if (query == null) continue;
-                close();
-                answered.accept(query);
+            try {
+                Socket visitor = socket.accept();
+                // Each on a thread of its own, so that nobody can keep the browser waiting.
+                if (visitors.tryAcquire()) new Thread(() -> receive(visitor), "visitor").start();
+                else visitor.close();
             } catch (IOException e) {
                 // One visitor went away, or close() was called: the loop decides.
             }
         }
     }
 
+    private void receive(Socket visitor) {
+        try (visitor) {
+            String query = read(visitor);
+            reply(visitor, query != null);
+            if (query == null || !done.compareAndSet(false, true)) return;
+            close();
+            answered.accept(query);
+        } catch (IOException e) {
+            // This visitor went away.
+        } finally {
+            visitors.release();
+        }
+    }
+
     private String read(Socket visitor) throws IOException {
-        visitor.setSoTimeout(5000); // somebody who says nothing may not keep the browser waiting
-        BufferedReader in = new BufferedReader(new InputStreamReader(visitor.getInputStream(), StandardCharsets.US_ASCII));
-        String request = in.readLine();
-        for (String line = request; line != null && !line.isEmpty(); ) line = in.readLine();
-        String[] parts = request == null ? new String[0] : request.split(" ");
+        long end = System.nanoTime() + TIME * 1_000_000L;
+        InputStream in = visitor.getInputStream();
+        ByteArrayOutputStream head = new ByteArrayOutputStream();
+        byte[] part = new byte[2048];
+        String text = "";
+        while (!text.contains("\r\n\r\n")) {
+            int left = (int) ((end - System.nanoTime()) / 1_000_000);
+            if (left <= 0 || head.size() > MOST) throw new IOException("This is not a browser");
+            visitor.setSoTimeout(left);
+            int n = in.read(part);
+            if (n < 0) break;
+            head.write(part, 0, n);
+            text = head.toString("US-ASCII");
+        }
+        String[] parts = text.split("\r\n", 2)[0].split(" ");
         if (parts.length != 3 || !parts[0].equals("GET") || !parts[1].startsWith(PATH)) return null;
         String query = parts[1].substring(PATH.length());
         return Arrays.asList(query.split("&")).contains(state) ? query : null;

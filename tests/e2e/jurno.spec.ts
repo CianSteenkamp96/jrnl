@@ -145,14 +145,40 @@ test('one entry, asked about by voice', async ({ phone, page }) => {
   expect(asked[0]?.instructions).not.toContain('garlic');
 });
 
-test('gives the question back when the plan has no room left', async ({ phone, page }) => {
+test('a question that was not answered can be asked again, also after going elsewhere', async ({
+  phone,
+  page,
+}) => {
   const { state } = await fakeOpenAi(phone);
   state.status = 429;
   await phone.tap('Ask Jurno');
   await phone.tap('Connect ChatGPT');
   await ask(phone, 'A long question');
   await expect(page.getByText(/no room left/)).toBeVisible();
-  await expect(phone.field('Question')).toHaveValue('A long question');
+  await expect(page.getByText('A long question')).toBeVisible();
+  await phone.field('Question').fill('The next one');
+  await phone.tap('Back');
+  await phone.tap('Ask Jurno');
+  state.status = 200;
+  await phone.tap('Try again');
+  await expect(page.getByText('You planted garlic')).toBeVisible();
+  await expect(page.getByText('A long question')).toHaveCount(1);
+  await expect(page.getByText(/no room left/)).toHaveCount(0);
+});
+
+test('offers to connect again when OpenAI does not accept the connection any more', async ({
+  phone,
+  page,
+}) => {
+  const { state } = await fakeOpenAi(phone);
+  await phone.tap('Ask Jurno');
+  await phone.tap('Connect ChatGPT');
+  state.status = 401;
+  await ask(phone, 'Hello');
+  await phone.tap('Connect ChatGPT');
+  state.status = 200;
+  await phone.tap('Try again');
+  await expect(page.getByText('You planted garlic')).toBeVisible();
 });
 
 test('Settings shows the connection, the model, and can disconnect', async ({ phone, page }) => {

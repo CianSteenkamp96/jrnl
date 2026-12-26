@@ -424,6 +424,9 @@ mark {
 .answer {
   line-height: 1.6;
 }
+.again {
+  justify-self: end;
+}
 .lead {
   min-height: 0;
   padding: 1px 7px;

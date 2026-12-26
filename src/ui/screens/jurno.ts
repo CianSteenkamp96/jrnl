@@ -30,6 +30,7 @@ export const askAbout = (ui: Ui, about: Partial<Asking> = {}): Asking => ({
 export async function connectChatGpt(ui: Ui) {
   try {
     await ui.services.chatGpt.connect();
+    ui.services.jurno.problem = null;
     ui.refresh();
   } catch (e) {
     if (errorCode(e) !== 'CANCELLED') ui.toast(e instanceof Error ? e.message : 'That did not work.');
@@ -121,14 +122,15 @@ export const jurnoScreen =
     const talk = h('div', { class: 'talk', 'aria-live': 'polite' });
     const body = h('div', { class: 'body', 'data-start': 'end' }, talk);
     const clear = button('Clear', () => jurno.clear());
-    const ask = h('button', { class: 'icon send' });
+    const send = h('button', { class: 'icon send' });
 
     const show = () => {
       const atEnd = body.scrollHeight - body.scrollTop - body.clientHeight < 60;
-      const { messages, leftOut, problem, busy } = jurno;
-      clear.hidden = !messages.length;
-      ask.replaceChildren(icon(busy ? 'stop' : 'send'));
-      ask.setAttribute('aria-label', busy ? 'Stop the answer' : 'Ask');
+      const { messages, leftOut, problem, unanswered, busy } = jurno;
+      const connect = !chatGpt.connected || problem?.kind === 'signin';
+      clear.hidden = !messages.length && !unanswered;
+      send.replaceChildren(icon(busy ? 'stop' : 'send'));
+      send.setAttribute('aria-label', busy ? 'Stop the answer' : 'Ask');
       foot.hidden = !chatGpt.connected;
       const note = leftOut
         ? `${leftOut === 1 ? 'The oldest entry' : `The ${leftOut} oldest entries`} did not fit, so Jurno did not read ${leftOut === 1 ? 'it' : 'them'}.`
@@ -136,8 +138,13 @@ export const jurnoScreen =
       talk.replaceChildren(
         ...messages.map(bubble),
         ...(messages.length && note ? [h('p', { class: 'hint' }, note)] : []),
+        ...(unanswered ? [h('p', { class: 'mine' }, unanswered)] : []),
         ...(problem ? [h('p', { class: 'warn' }, problem.text)] : []),
-        ...(chatGpt.connected ? [] : [invitation()]),
+        ...(connect
+          ? [invitation()]
+          : unanswered
+            ? [button('Try again', () => ask(unanswered), { class: 'plain again' })]
+            : []),
       );
       if (atEnd) body.scrollTop = body.scrollHeight;
     };
@@ -169,20 +176,20 @@ export const jurnoScreen =
     const dictation = dictationBar(ui, question, () => {
       at.question = question.value;
     });
-    const submit = async (e: Event) => {
+    const ask = (text: string) => {
+      jurno.scope = scope();
+      void jurno.ask(text);
+      body.scrollTop = body.scrollHeight;
+    };
+    const submit = (e: Event) => {
       e.preventDefault();
       if (jurno.busy) return jurno.stop();
       dictation.leave();
       const text = question.value;
       question.value = at.question = '';
-      jurno.scope = scope();
-      const answering = jurno.ask(text);
-      body.scrollTop = body.scrollHeight;
-      if ((await answering) || at.question) return;
-      at.question = text; // it was not answered, so nobody has to type it again
-      ui.refresh();
+      ask(text);
     };
-    const foot = h('div', { class: 'asking' }, h('form', { on: { submit } }, question, ask), dictation.el);
+    const foot = h('div', { class: 'asking' }, h('form', { on: { submit } }, question, send), dictation.el);
 
     jurno.changed = show;
     show();

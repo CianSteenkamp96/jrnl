@@ -20,6 +20,8 @@ export class JurnoChat {
   /** Entries that were too much to send with the last question. */
   leftOut = 0;
   problem: { kind: ModelProblem | 'empty'; text: string } | null = null;
+  /** The last question, when it got no answer at all. */
+  unanswered: string | null = null;
   /** Called when there is something new to show. */
   changed: () => void = () => {};
   private running: AbortController | null = null;
@@ -34,16 +36,16 @@ export class JurnoChat {
     return this.running !== null;
   }
 
-  /** False when the question was not answered at all, so that the person can have it back. */
-  async ask(text: string): Promise<boolean> {
+  /** Never rejects; see `problem` and `unanswered`. */
+  async ask(text: string): Promise<void> {
     const question = text.trim();
-    if (!question || this.running) return false;
-    this.problem = null;
+    if (!question || this.running) return;
+    this.problem = this.unanswered = null;
     const reading = gather(this.journal(), this.scope);
     if (!reading.sources.length) {
       this.problem = { kind: 'empty', text: 'There is nothing written there yet.' };
-      this.changed();
-      return false;
+      this.unanswered = question;
+      return this.changed();
     }
     const running = new AbortController();
     const before = this.messages;
@@ -78,11 +80,13 @@ export class JurnoChat {
         this.problem = { kind, text: e instanceof Error ? e.message : String(e) };
       }
     }
-    if (this.running !== running) return true; // started over in the meantime
+    if (this.running !== running) return; // started over in the meantime
     this.running = null;
-    if (!answer.text) this.messages = before;
+    if (!answer.text) {
+      this.messages = before;
+      this.unanswered = question;
+    }
     this.changed();
-    return answer.text !== '';
   }
 
   /** Enough of this answer; what was said stays. */
@@ -94,7 +98,7 @@ export class JurnoChat {
     this.stop();
     this.running = null;
     this.messages = [];
-    this.problem = null;
+    this.problem = this.unanswered = null;
     this.leftOut = 0;
     this.changed();
   }

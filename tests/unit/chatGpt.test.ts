@@ -195,6 +195,24 @@ describe('the connection', () => {
     expect(page.searchParams.has('agent_name_hint')).toBe(false);
     expect(account.connected).toBe(true);
   });
+  test.each([403, 404, 408, 500])('survives an answer %s that says nothing about it', async (status) => {
+    const account = await open();
+    await account.connect();
+    clock.tick(3_600_000);
+    openai['/oauth/token'] = () => ({ status, json: {} });
+    await expect(account.token()).rejects.toMatchObject({ problem: 'failed' });
+    expect(account.connected).toBe(true);
+  });
+  test('stays away when it was disconnected during a renewal', async () => {
+    const account = await open();
+    await account.connect();
+    clock.tick(3_600_000);
+    const renewing = account.token();
+    await account.disconnect();
+    await expect(renewing).rejects.toMatchObject({ problem: 'signin' });
+    expect(account.connected).toBe(false);
+    expect(sent('/oauth/revoke').map((c) => c.form.token)).toContain('refresh2');
+  });
   test('survives being offline', async () => {
     const account = await open();
     await account.connect();
@@ -275,6 +293,24 @@ describe('asking', () => {
     openai['/v1/responses'] = () => ({ status, json: error(code) });
     const model = await ready();
     await expect(ask(model)).rejects.toMatchObject({ problem, message: expect.stringMatching(message) });
+  });
+  test('a refusal is an answer too', async () => {
+    openai['/v1/responses'] = () => ({
+      sse: [{ type: 'response.refusal.delta', delta: 'I cannot help' }, { type: 'response.completed' }],
+    });
+    expect(await ask(await ready())).toBe('I cannot help');
+  });
+  test('another account has its own models', async () => {
+    const account = await open();
+    await account.connect();
+    const model = new ChatGptModel(account, storage);
+    await model.list();
+    await account.disconnect();
+    openai['/v1/models'] = () => ({
+      json: { models: [{ slug: 'other', display_name: 'Other', visibility: 'list' }] },
+    });
+    await account.connect();
+    expect(await model.chosen()).toBe('other');
   });
   test('an error halfway is one too', async () => {
     openai['/v1/responses'] = () => ({

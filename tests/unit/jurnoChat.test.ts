@@ -48,8 +48,9 @@ test('an answer grows while it comes in', async () => {
     ['jurno', 'Garlic [#1].'],
   ]);
   model.finish();
-  expect(await asked).toBe(true);
+  await asked;
   expect(chat.busy).toBe(false);
+  expect(chat.unanswered).toBeNull();
   expect(chat.messages[1]?.sources[0]?.date).toBe('2026-12-10');
   expect(drawn).toBeGreaterThanOrEqual(4);
 });
@@ -70,20 +71,23 @@ test('the model gets the entries in reach and the conversation so far', async ()
   ]);
 });
 
-test('a question that got no answer is taken back, with the reason', async () => {
+test('a question that got no answer is set apart, with the reason', async () => {
   const asked = chat.ask('Hello');
   model.fail(new ModelError('limit', 'Your plan has no room left.'));
-  expect(await asked).toBe(false);
+  await asked;
+  expect(chat.unanswered).toBe('Hello');
   expect(chat.messages).toEqual([]);
   expect(chat.problem).toEqual({ kind: 'limit', text: 'Your plan has no room left.' });
   void chat.ask('Again');
   expect(chat.problem).toBeNull();
+  expect(chat.unanswered).toBeNull();
 });
 test('half an answer is kept when it breaks off', async () => {
   const asked = chat.ask('Hello');
   model.onText('You wro');
   model.fail(new Error('odd'));
-  expect(await asked).toBe(true);
+  await asked;
+  expect(chat.unanswered).toBeNull();
   expect(texts()[1]).toEqual(['jurno', 'You wro']);
   expect(chat.problem?.kind).toBe('failed');
 });
@@ -91,21 +95,23 @@ test('stopping keeps what was said and is not a problem', async () => {
   const asked = chat.ask('Hello');
   model.onText('You');
   chat.stop();
-  expect(await asked).toBe(true);
+  await asked;
   expect(chat.problem).toBeNull();
   expect(chat.busy).toBe(false);
 });
 
 test('nothing is sent when there is nothing to read or to ask', async () => {
-  expect(await chat.ask('  ')).toBe(false);
+  await chat.ask('  ');
+  expect(chat.unanswered).toBeNull();
   chat.scope = { ...EVERYTHING, to: '2020-01-01' };
-  expect(await chat.ask('Hello')).toBe(false);
+  await chat.ask('Hello');
+  expect(chat.unanswered).toBe('Hello');
   expect(chat.problem?.text).toMatch(/nothing written/i);
   expect(model.requests).toEqual([]);
 });
 test('one question at a time', async () => {
   void chat.ask('One');
-  expect(await chat.ask('Two')).toBe(false);
+  await chat.ask('Two');
   expect(model.requests).toHaveLength(1);
 });
 test('starting over forgets the conversation, also when an answer is still coming in', async () => {
