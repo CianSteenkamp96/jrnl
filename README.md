@@ -1,0 +1,45 @@
+# JRNL
+
+A plain journal for Android. It has chapters, one entry a day in each, and a microphone for when typing is too slow.
+
+[**Download for Android**](https://github.com/CianSteenkamp96/jrnl/releases/latest/download/jrnl.apk) (Android 8 or newer). It is a personal app: free, no ads, no account needed.
+
+## What it does
+
+- **Chapters** have a title and a colour, which you can change at any time.
+- **One entry per chapter per day.** What you add later that day joins the same entry. Older entries can be edited, or given another date.
+- **Dictation** in English, Afrikaans and Dutch.
+- **Import from ColorNote**, one note at a time, with a preview.
+- **Google Drive**, if you want: a JRNL folder with a text file per chapter that you can read anywhere, and a data file that keeps your devices the same.
+- **A password and fingerprint** on the app, if you want.
+- Search, a bin that keeps things for 30 days, export, and updates from the Settings screen.
+
+There are no reminders, streaks or word counts.
+
+## Your words
+
+The journal is kept on your phone. It only leaves the phone when you sign in to Google Drive, and then it goes straight to your own Drive. JRNL can only see the files that it made there. There is no server in between.
+
+When you dictate in a language that your phone cannot do by itself, Android sends the sound to Google; the app shows this while it listens. JRNL does not keep recordings. Once a day the app asks GitHub whether there is a newer version, and sends nothing about you.
+
+The password keeps people out of the app. It does not encrypt the journal, and it does not cover the files in Drive ([why](docs/decisions/0004-app-lock.md)).
+
+## For developers
+
+TypeScript without a UI framework, wrapped as an Android app with [Capacitor](https://capacitorjs.com). You need Node 22.
+
+```sh
+npm ci
+npx playwright install chromium   # once, for the click-through tests
+npm run dev                       # the app in a browser, without the Android parts
+npm run check                     # lint, unit tests, types, build, click-through tests
+```
+
+| Read | For |
+|---|---|
+| [docs/architecture.md](docs/architecture.md) | how the code is laid out, and how sync works |
+| [docs/testing.md](docs/testing.md) | what is tested where |
+| [docs/releasing.md](docs/releasing.md) | making a new version |
+| [docs/google-setup.md](docs/google-setup.md) | the one-time setup for Google Drive |
+| [docs/decisions](docs/decisions) | why things are as they are |
+| [GLOSSARY.md](GLOSSARY.md) | what the words mean |

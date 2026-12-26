@@ -1,0 +1,55 @@
+# Architecture
+
+```mermaid
+flowchart TD
+  main["main.ts: puts everything together"]
+  ui["ui: screens"]
+  platform["platform: disk, Drive, Android"]
+  app["app: saving, sync, lock, dictation"]
+  domain["domain: the rules of the journal"]
+  java["Java plugins in android/"]
+  main --> ui & platform & app
+  ui --> app & domain
+  platform --> app
+  platform --> java
+  app --> domain
+```
+
+An arrow means "knows about". The linter refuses imports in the other direction for `domain` and `app`.
+
+| Layer | What is in it |
+|---|---|
+| `src/domain` | Pure functions: a journal goes in, a new journal comes out. No clock, no disk, no screen. |
+| `src/app` | Things with a state: the store, a draft, sync, the lock. They reach the outside through the interfaces in `ports.ts`, so tests can use stand-ins. |
+| `src/platform` | The real versions of those interfaces: IndexedDB, Google Drive over its web API, and typed doors to the Java plugins (`native.ts`). |
+| `src/ui` | Each screen is a function that builds its elements. `ui.ts` shows one at a time and remembers the way back. |
+| `android/…/jrnl` | One Java class per thing that a web page cannot do: `Dictation`, `DriveAuth`, `Guard` (fingerprint, hiding), `SharedText`, `Updater`. |
+
+## Saving
+
+The whole journal is one value in IndexedDB, written after every change. While somebody types, that is half a second after the last key, and at once when the app is left. If writing fails, the change stays in memory, the app says so, and the next save includes it.
+
+An entry is stored under `chapter/date`. That key is what guarantees one entry per chapter per day.
+
+## Sync
+
+Each device keeps the **base**: the journal as it was after its last sync. To sync, a device
+
+1. downloads the data file,
+2. merges base, own journal and data file, record by record,
+3. uploads the result if it differs, and keeps it as the new base,
+4. rewrites the readable files that changed.
+
+The merge (`src/domain/merge.ts`) follows one rule: words are never lost.
+
+- Changed on one side only: that side wins.
+- Both added to the same entry: both additions are kept, oldest first.
+- Both rewrote the same entry: both versions are kept, with a line between them.
+- Edited on one side, deleted on the other: the edit wins. Writing in a chapter that was deleted elsewhere brings it back.
+- A data file that is older than the base was overwritten by a device that had missed our upload. Our version is then sent again.
+
+Files are found by a label that only JRNL can see, not by name or place, so the folder can be moved or renamed. A data file that JRNL cannot read is never overwritten.
+
+## Dictation
+
+Android's recogniser stops at every pause. `Dictation.java` starts it again until the person taps stop, or is silent for a minute. It uses the phone's own recogniser when that has the language, and Google's otherwise. `Dictator` passes the words on to the field that is listening now, and `SpokenField` puts them at the cursor.
