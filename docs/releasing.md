@@ -5,6 +5,10 @@
 
 GitHub then runs all checks, signs the app and publishes it as a release. The app offers it within a day, or at once with **Settings → Check for updates**.
 
+## Trying a version first
+
+A tag on a branch that is not in `main` yet is published as a **pre-release**: signed and installable, but the app does not offer it. When it is good, merge the branch and run `gh release edit v1.2.3 --prerelease=false --latest`.
+
 ## The signing key
 
 Android only installs an update that is signed with the same key as the app that is there. The key is in the repo secrets `KEYSTORE_BASE64` and `KEYSTORE_PASSWORD`, which cannot be read back, so keep the original somewhere safe. It is never in the repo.
