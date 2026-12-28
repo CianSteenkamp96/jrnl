@@ -1,19 +1,13 @@
 import { EntryDraft } from '../../app/entryDraft';
 import { type DateText, isDate, longDate } from '../../domain/dates';
-import { chapterById, restore } from '../../domain/journal';
+import { chapterById } from '../../domain/journal';
 import { dictationBar } from '../dictationBar';
 import { button, h, iconButton } from '../dom';
-import { bar } from '../parts';
-import type { MakeScreen, Ui } from '../ui';
+import { bar, binned } from '../parts';
+import type { MakeScreen } from '../ui';
 import { askAbout, jurnoScreen } from './jurno';
 
 const SAVE_AFTER = 500;
-
-const binned = (ui: Ui, binId: string) =>
-  ui.toast('The entry is in the bin.', {
-    label: 'Undo',
-    run: () => void ui.services.store.change((doc, now) => restore(doc, binId, now)),
-  });
 
 /** Writing in one entry. `at` stays the same object while the app is locked, so that writing goes on where it was. */
 export const entryScreen =
@@ -77,7 +71,7 @@ export const entryScreen =
       const id = await draft.delete();
       text.value = '';
       ui.back();
-      if (had) binned(ui, id);
+      if (had) binned(ui, 'The entry', id);
     };
 
     const askJurno = () => {
@@ -131,7 +125,7 @@ export const entryScreen =
         draft.text = text.value;
         const before = draft.text;
         void draft.finish().then((result) => {
-          if (result === 'binned') binned(ui, binId);
+          if (result === 'binned') binned(ui, 'The entry', binId);
         });
         if (before.trim()) at.add = false;
       },

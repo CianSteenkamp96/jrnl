@@ -1,6 +1,6 @@
 import { shortDate } from '../../domain/dates';
 import { chapters, entriesOf } from '../../domain/journal';
-import { button, h, iconButton } from '../dom';
+import { button, h, iconButton, onHold } from '../dom';
 import { chapterSheet, writeToday } from '../parts';
 import type { MakeScreen } from '../ui';
 import { chapterScreen } from './chapter';
@@ -31,11 +31,12 @@ export const homeScreen: MakeScreen = (ui) => {
       { class: 'body chapters' },
       list.map((c) => {
         const last = entriesOf(journal, c.id).at(-1);
-        return button(
+        const strip = button(
           [h('strong', {}, c.title), h('small', {}, last ? shortDate(last.date, ui.today()) : 'Empty')],
           () => ui.open(chapterScreen(c.id)),
           { class: `chapter c-${c.color}` },
         );
+        return onHold(strip, () => chapterSheet(ui, c));
       }),
       list.length === 0 &&
         h(

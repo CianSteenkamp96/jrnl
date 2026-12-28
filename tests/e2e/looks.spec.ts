@@ -29,7 +29,13 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await phone.tap('Name and colour');
     await shot('4-colour');
     await phone.tap('Cancel').catch(() => phone.emit('App', 'backButton'));
+    await phone.tap('Delete chapter');
+    await shot('4-delete');
+    await phone.tap('Cancel');
     await phone.tap('Back');
+    await phone.hold(/^Garden/);
+    await shot('4-hold');
+    await phone.emit('App', 'backButton');
     await phone.tap('Settings');
     await shot('5-settings');
     await phone.tap(/^Import/);
