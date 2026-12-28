@@ -133,6 +133,8 @@ await hold('.entry', /2025/);
 await tap(page, 'Back');
 await hold('.chapter', 'Chapter');
 step('holding an entry or a chapter offers to delete it, and selects no text');
+// The message about the import is over the place that is touched next.
+await page.locator('.toast > div').waitFor({ state: 'detached' });
 
 // ---------- the keyboard
 shell('settings put secure show_ime_with_hard_keyboard 1');
