@@ -2,7 +2,15 @@
 // met, which is how we tell "changed here" from "changed there". The rule above all others: words
 // that somebody wrote are never lost.
 
-import { type Chapter, type Entry, emptyJournal, type Journal, joinTexts } from './journal';
+import {
+  type Chapter,
+  complete,
+  type Entry,
+  emptyJournal,
+  type Folder,
+  type Journal,
+  joinTexts,
+} from './journal';
 
 const OTHER_VERSION = '[Also written on another device:]';
 
@@ -78,9 +86,15 @@ const mergeChapter = (base: Chapter | undefined, older: Chapter, newer: Chapter)
     title: field('title'),
     color: field('color'),
     deletedAt: field('deletedAt'),
+    ...('folderId' in older || 'folderId' in newer ? { folderId: field('folderId') ?? null } : {}),
     updatedAt: newer.updatedAt + 1,
   };
 };
+
+const mergeFolder = (_: Folder | undefined, older: Folder, newer: Folder): Folder => ({
+  ...(alive(older, newer) ?? newer),
+  updatedAt: newer.updatedAt + 1,
+});
 
 /** Writing in a chapter while another device deleted it brings the chapter back. */
 function reviveChapters(merged: Journal, sides: Journal[]): Journal {
@@ -113,8 +127,8 @@ function reviveContents(merged: Journal, one: Journal, two: Journal): Journal {
   return { ...merged, entries: back((doc) => doc.entries), bin: back((doc) => doc.bin) };
 }
 
-export function merge(base: Journal | null, local: Journal, remote: Journal): Journal {
-  const b = base ?? emptyJournal();
+export function merge(base: Journal | null, one: Journal, two: Journal): Journal {
+  const [b, local, remote] = [complete(base ?? emptyJournal()), complete(one), complete(two)];
   const inBin = (e: Entry) =>
     [local, remote].some((doc) =>
       Object.values(doc.bin).some(
@@ -127,6 +141,7 @@ export function merge(base: Journal | null, local: Journal, remote: Journal): Jo
     chapters: mergeRecords(b.chapters, local.chapters, remote.chapters, mergeChapter),
     entries: mergeRecords(b.entries, local.entries, remote.entries, mergeEntry, hasMore),
     bin: mergeRecords(b.bin, local.bin, remote.bin, (_, older, newer) => (older.gone ? older : newer)),
+    folders: mergeRecords(b.folders, local.folders, remote.folders, mergeFolder),
   };
   return reviveContents(reviveChapters(merged, [local, remote, b]), local, remote);
 }
@@ -135,7 +150,9 @@ export function merge(base: Journal | null, local: Journal, remote: Journal): Jo
 export const sameJournal = (a: Journal, b: Journal): boolean => {
   const sorted = (doc: Journal) =>
     JSON.stringify(
-      [doc.chapters, doc.entries, doc.bin].map((m) => Object.entries(m).sort(([x], [y]) => (x < y ? -1 : 1))),
+      [doc.chapters, doc.entries, doc.bin, complete(doc).folders].map((m) =>
+        Object.entries(m).sort(([x], [y]) => (x < y ? -1 : 1)),
+      ),
     );
   return sorted(a) === sorted(b);
 };

@@ -241,6 +241,33 @@ step('the browser hands its answer to the app, and the app comes back');
 // ---------- the lock
 const hidden = () => flags().includes('SECURE');
 await tap(page, 'Back');
+
+const lockSwitch = () => page.getByRole('switch', { name: /Lock this chapter/ });
+await tap(page, /^Garden/);
+await tap(page, 'Chapter options');
+await lockSwitch().click();
+await tap(page, 'Save');
+await page.getByLabel('New password', { exact: true }).fill('geheim');
+await page.getByLabel('Same password again', { exact: true }).fill('geheim');
+await tap(page, 'Turn on');
+await page.getByRole('dialog').waitFor({ state: 'detached' });
+assert.equal(hidden(), true, 'a locked chapter that is open is hidden in the list of recent apps');
+await tap(page, 'Back');
+await wait(1800);
+assert.equal(hidden(), false, 'and the rest of the app is not');
+await tap(page, /^Garden/);
+assert.ok(!(await page.content()).includes('Dug up the old path'));
+await page.getByLabel('Password', { exact: true }).fill('geheim');
+await tap(page, 'Unlock');
+await page.locator('.entry').first().waitFor();
+shot('4-locked-chapter-open');
+await tap(page, 'Chapter options');
+await lockSwitch().click(); // off again, and with it the password
+await tap(page, 'Save');
+await tap(page, 'Back');
+await wait(1800);
+step('one chapter can be locked, without the rest of the app');
+
 await tap(page, 'Settings');
 await wait(800);
 shot('4-settings');

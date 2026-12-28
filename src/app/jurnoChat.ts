@@ -94,6 +94,13 @@ export class JurnoChat {
     this.running?.abort();
   }
 
+  /** These chapters closed. A conversation in which they were read must go with them. */
+  forget(chapterIds: string[]) {
+    const read = this.messages.some((m) => m.sources.some((s) => chapterIds.includes(s.chapterId)));
+    const asked = this.unanswered !== null && chapterIds.includes(this.scope.chapterId ?? '');
+    if (read || asked) this.clear();
+  }
+
   clear() {
     this.stop();
     this.running = null;

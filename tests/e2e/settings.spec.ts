@@ -56,13 +56,37 @@ test('when Google wants a tap, the app says so and does not open anything by its
 test('a failed sign-in is explained', async ({ phone, page }) => {
   await phone.android(() => {
     window.android.answers['DriveAuth.authorize'] = () => {
-      throw Object.assign(new Error('Google sign-in failed (10)'), { code: 'FAILED' });
+      throw Object.assign(new Error('Google sign-in failed (17).'), { code: 'FAILED' });
     };
   });
   await phone.tap('Settings');
   await phone.tap(/^Sign in with Google/);
   await expect(page.getByRole('status')).toContainText('sign-in failed');
 });
+
+for (const said of ['Google sign-in failed (8).', 'Google does not know this app yet. See docs.'])
+  test(`“${said}” leads to what has to be set up`, async ({ phone, page }) => {
+    await phone.android((message) => {
+      window.android.answers['DriveAuth.authorize'] = () => {
+        throw Object.assign(new Error(message), { code: 'FAILED' });
+      };
+    }, said);
+    await phone.tap('Settings');
+    await phone.tap(/^Sign in with Google/);
+    await page.clock.fastForward(20_000); // it stays, unlike a message at the bottom
+    await expect(page.getByText(/does not know JRNL yet/)).toBeVisible();
+    await expect(page.getByRole('link', { name: /google-setup/ })).toHaveAttribute(
+      'href',
+      'https://github.com/CianSteenkamp96/jrnl/blob/main/docs/google-setup.md',
+    );
+    await fakeDrive(page);
+    await phone.android(() => {
+      window.android.answers['DriveAuth.authorize'] = () => ({ token: 't' });
+    });
+    await phone.tap(/^Sign in with Google/);
+    await expect(page.getByText(/Backed up/)).toBeVisible();
+    await expect(page.getByText(/does not know JRNL yet/)).toHaveCount(0);
+  });
 
 test('an export can be restored on an empty phone', async ({ phone, page }) => {
   await phone.newChapter('Garden');

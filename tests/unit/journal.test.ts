@@ -150,3 +150,15 @@ test('deleting a chapter counts as later than anything written in it, whatever t
   const written = j.writeEntry(start(), 'garden', '2026-12-26', 'From a phone that is ahead', 9000);
   expect(j.deleteChapter(written, 'garden', 5000).chapters.garden?.deletedAt).toBeGreaterThanOrEqual(9000);
 });
+
+describe('a journal without closed chapters', () => {
+  test('has nothing of them, also not in the bin', () => {
+    let doc = j.addChapter(start(), { id: 'b', title: 'Private', color: 'red' }, 1000);
+    doc = j.writeEntry(doc, 'b', '2026-12-25', 'Secret', 1000);
+    doc = j.deleteEntry(j.writeEntry(doc, 'b', '2026-12-26', 'Hush', 1000), 'b', '2026-12-26', 'x', 1100);
+    const shown = j.without(doc, (id) => id === 'b');
+    expect(j.chapters(shown).map((c) => c.id)).toEqual(['garden']);
+    expect(JSON.stringify(shown)).not.toMatch(/Private|Secret|Hush/);
+    expect(j.without(doc, () => false)).toBe(doc);
+  });
+});

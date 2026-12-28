@@ -21,7 +21,9 @@ const chapterOk = (key: string, r: Obj) =>
   isStr(r.title) &&
   (COLORS as readonly unknown[]).includes(r.color) &&
   isNum(r.createdAt) &&
-  (r.deletedAt === null || isNum(r.deletedAt));
+  (r.deletedAt === null || isNum(r.deletedAt)) &&
+  (r.folderId === undefined || r.folderId === null || isStr(r.folderId));
+const folderOk = (key: string, r: Obj) => r.id === key && isStr(r.title) && isNum(r.createdAt);
 const dayOk = (r: Obj, chapters: Obj) =>
   isStr(r.chapterId) &&
   Object.hasOwn(chapters, r.chapterId) &&
@@ -46,11 +48,13 @@ export function readDataFile(text: string): { journal: Journal; seen: Record<str
     throw new Error('This is not a JRNL backup.');
   if (file.version > VERSION) throw new Error('This backup needs a newer version of JRNL.');
   if (!isObj(file.journal)) throw new Error('This is not a JRNL backup.');
-  const { chapters, entries, bin } = file.journal;
+  const { chapters, entries, bin, folders = {} } = file.journal; // no folders before version 1.4
   const good =
     isObj(chapters) &&
     isObj(entries) &&
     isObj(bin) &&
+    isObj(folders) &&
+    all(folders, folderOk) &&
     all(chapters, chapterOk) &&
     all(
       entries,
@@ -60,7 +64,7 @@ export function readDataFile(text: string): { journal: Journal; seen: Record<str
   if (!good) throw new Error('This backup is damaged, so nothing was changed.');
   const seen = isObj(file.seen) ? Object.entries(file.seen).filter(([, n]) => isNum(n)) : [];
   return {
-    journal: { chapters, entries, bin } as unknown as Journal,
+    journal: { chapters, entries, bin, folders } as unknown as Journal,
     seen: Object.fromEntries(seen) as Record<string, number>,
   };
 }

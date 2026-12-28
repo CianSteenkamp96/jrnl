@@ -77,7 +77,8 @@ test('turning it off needs the password', async ({ phone, page }) => {
   await phone.field('Password').fill('geheim');
   await phone.tap('Turn off');
   await expect(page.getByRole('switch', { name: /App password/ })).not.toBeChecked();
-  expect((await phone.calls('Guard.hide')).at(-1)).toEqual({ on: false });
+  await page.clock.fastForward(2000); // a moment later, in case Android is taking a picture of the app
+  await expect.poll(async () => (await phone.calls('Guard.hide')).at(-1)).toEqual({ on: false });
 });
 
 test('sharing a note into JRNL does not get past the lock', async ({ phone, page }) => {

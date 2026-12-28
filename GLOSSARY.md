@@ -6,6 +6,8 @@ The same words are used in the app, the code and the documentation.
 | ------------------- | -------------------------------------------------------------------------------------------------------------------- |
 | **Journal**         | Everything: all chapters, entries and the bin.                                                                       |
 | **Chapter**         | A title with a colour that holds entries. Any number can be in use at the same time.                                 |
+| **Folder**          | A name for a group of chapters. A chapter is in one folder or in none.                                               |
+| **Locked / closed** | A locked chapter needs the password. It is closed until somebody gives it, and closes when they leave the chapter.   |
 | **Entry**           | What was written in one chapter on one day. There is never a second entry for the same chapter and day.              |
 | **Jurno**           | The AI chat about the journal. It only reads.                                                                        |
 | **Source**          | An entry that Jurno got to read, with the number by which it refers to it.                                           |

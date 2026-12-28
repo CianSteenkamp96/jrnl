@@ -21,6 +21,14 @@ export interface Chapter extends Stamped {
   createdAt: number;
   /** In the bin since then, or null. */
   deletedAt: number | null;
+  /** May point to a folder that is gone; see folderOf(). Not there in chapters from before folders. */
+  folderId?: string | null;
+}
+/** A group of chapters. A chapter is in one folder at most, and there are no folders in folders. */
+export interface Folder extends Stamped {
+  id: string;
+  title: string;
+  createdAt: number;
 }
 export interface Entry extends Stamped {
   chapterId: string;
@@ -36,6 +44,7 @@ export interface Journal {
   /** Keyed by entryKey(), which is what makes it one entry per chapter per day. */
   entries: Record<string, Entry>;
   bin: Record<string, BinnedEntry>;
+  folders: Record<string, Folder>;
 }
 export type BinItem =
   | { kind: 'chapter'; id: string; title: string; entries: number; deletedAt: number }
@@ -43,7 +52,9 @@ export type BinItem =
 
 export const BIN_DAYS = 30;
 
-export const emptyJournal = (): Journal => ({ chapters: {}, entries: {}, bin: {} });
+export const emptyJournal = (): Journal => ({ chapters: {}, entries: {}, bin: {}, folders: {} });
+/** A journal that an earlier version kept may miss what came later. */
+export const complete = (doc: Journal): Journal => (doc.folders ? doc : { ...doc, folders: {} });
 export const entryKey = (chapterId: string, date: DateText) => `${chapterId}/${date}`;
 export const joinTexts = (...texts: string[]) => texts.filter(Boolean).join('\n\n');
 
@@ -80,6 +91,37 @@ export function chapters(doc: Journal): Chapter[] {
     .sort((a, b) => lastUse(b) - lastUse(a) || a.title.localeCompare(b.title));
 }
 
+export const folders = (doc: Journal): Folder[] =>
+  Object.values(doc.folders)
+    .filter((f) => !f.gone)
+    .sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base' }));
+
+export function folderById(doc: Journal, id: string): Folder | null {
+  const folder = doc.folders[id];
+  return folder && !folder.gone ? folder : null;
+}
+/** The folder that a chapter is in. Chapters of a folder that is gone are outside again. */
+export const folderOf = (doc: Journal, { folderId }: Chapter): Folder | null =>
+  folderId ? folderById(doc, folderId) : null;
+
+/** The chapters in a folder, or with null those outside any folder; in the same order as chapters(). */
+export const chaptersIn = (doc: Journal, folderId: string | null): Chapter[] =>
+  chapters(doc).filter((c) => (folderOf(doc, c)?.id ?? null) === folderId);
+
+/** The journal as it may be shown when some chapters are closed. Only for reading. */
+export function without(doc: Journal, isHidden: (chapterId: string) => boolean): Journal {
+  const hidden = Object.keys(doc.chapters).filter(isHidden);
+  if (!hidden.length) return doc;
+  const rest = <T>(map: Record<string, T>, chapterOf: (record: T) => string) =>
+    Object.fromEntries(Object.entries(map).filter(([, r]) => !hidden.includes(chapterOf(r))));
+  return {
+    ...doc,
+    chapters: rest(doc.chapters, (c) => c.id),
+    entries: rest(doc.entries, (e) => e.chapterId),
+    bin: rest(doc.bin, (b) => b.chapterId),
+  };
+}
+
 /** What is in the bin, most recently deleted first. */
 export function binned(doc: Journal): BinItem[] {
   const deletedChapters = Object.values(doc.chapters).flatMap((c): BinItem[] =>
@@ -113,7 +155,7 @@ const putChapter = (doc: Journal, chapter: Chapter): Journal => ({
 
 function cleanTitle(title: string) {
   const clean = title.trim().replace(/\s+/g, ' ');
-  if (!clean) throw new Error('A chapter needs a title');
+  if (!clean) throw new Error('A title is needed');
   return clean;
 }
 function mustHave(doc: Journal, id: string): Chapter {
@@ -124,22 +166,32 @@ function mustHave(doc: Journal, id: string): Chapter {
 
 export const addChapter = (
   doc: Journal,
-  { id, title, color }: { id: string; title: string; color: Color },
+  { id, title, color, folderId }: { id: string; title: string; color: Color; folderId?: string | null },
   now: number,
 ): Journal =>
-  putChapter(doc, { id, title: cleanTitle(title), color, createdAt: now, updatedAt: now, deletedAt: null });
+  putChapter(doc, {
+    id,
+    title: cleanTitle(title),
+    color,
+    createdAt: now,
+    updatedAt: now,
+    deletedAt: null,
+    ...(folderId ? { folderId } : {}),
+  });
 
 export function editChapter(
   doc: Journal,
   id: string,
-  change: { title?: string; color?: Color },
+  change: { title?: string; color?: Color; folderId?: string | null },
   now: number,
 ): Journal {
   const old = mustHave(doc, id);
   const title = change.title === undefined ? old.title : cleanTitle(change.title);
   const color = change.color ?? old.color;
-  if (title === old.title && color === old.color) return doc;
-  return putChapter(doc, { ...old, title, color, updatedAt: stamp(now, old) });
+  const folderId = change.folderId === undefined ? (old.folderId ?? null) : change.folderId;
+  if (title === old.title && color === old.color && folderId === (old.folderId ?? null)) return doc;
+  const place = folderId || old.folderId ? { folderId } : {};
+  return putChapter(doc, { ...old, title, color, ...place, updatedAt: stamp(now, old) });
 }
 
 export function deleteChapter(doc: Journal, id: string, now: number): Journal {
@@ -159,6 +211,43 @@ export function reopenChapter(doc: Journal, known: Chapter, now: number): Journa
     updatedAt: stamp(now, old),
   });
 }
+
+// ---------- folders
+
+const putFolder = (doc: Journal, folder: Folder): Journal => ({
+  ...doc,
+  folders: { ...doc.folders, [folder.id]: folder },
+});
+
+export const addFolder = (doc: Journal, { id, title }: { id: string; title: string }, now: number): Journal =>
+  putFolder(doc, { id, title: cleanTitle(title), createdAt: now, updatedAt: now });
+
+export function renameFolder(doc: Journal, id: string, title: string, now: number): Journal {
+  const old = folderById(doc, id);
+  const clean = cleanTitle(title);
+  if (!old || old.title === clean) return doc;
+  return putFolder(doc, { ...old, title: clean, updatedAt: stamp(now, old) });
+}
+
+/** Make these the chapters of a folder: they come in, and what else was in it goes out. */
+export function fillFolder(doc: Journal, id: string, chapterIds: string[], now: number): Journal {
+  let next = doc;
+  for (const c of chapters(doc)) {
+    const inside = folderOf(doc, c)?.id === id;
+    if (inside !== chapterIds.includes(c.id))
+      next = editChapter(next, c.id, { folderId: inside ? null : id }, now);
+  }
+  return next;
+}
+
+/** The folder goes away, and its chapters are outside again. They keep pointing to it, for restoreFolder(). */
+export function removeFolder(doc: Journal, id: string, now: number): Journal {
+  const old = folderById(doc, id);
+  return old ? putFolder(doc, { ...old, title: '', updatedAt: stamp(now, old), gone: true }) : doc;
+}
+
+export const restoreFolder = (doc: Journal, folder: Folder, now: number): Journal =>
+  putFolder(doc, { ...folder, updatedAt: stamp(now, doc.folders[folder.id]) });
 
 // ---------- entries
 

@@ -10,6 +10,7 @@ import { Settings } from './app/settings';
 import { Updates } from './app/updates';
 import { Uploads } from './app/uploads';
 import { toDate } from './domain/dates';
+import { without } from './domain/journal';
 import { Account } from './platform/account';
 import { ChatGptAccount } from './platform/chatGptAccount';
 import { ChatGptModel } from './platform/chatGptModel';
@@ -49,9 +50,10 @@ async function start(root: HTMLElement) {
   const models = new ChatGptModel(chatGpt, storage);
   const jurno = new JurnoChat(
     models,
-    () => store.journal,
+    () => without(store.journal, (id) => lock.isClosed(id)),
     () => toDate(new Date(clock.now())),
   );
+  lock.onClosed = (ids) => jurno.forget(ids);
   const dictator = native && new Dictator(native.dictation);
   const ui = new Ui(
     root,
@@ -84,7 +86,8 @@ async function start(root: HTMLElement) {
       }),
     );
   if (lock.locked) showLock();
-  void native?.guard.hide({ on: lock.isOn });
+  const forgetLocks = () => void lock.forget((id) => store.journal.chapters[id]?.gone === true);
+  forgetLocks();
 
   // ---------- backing up, a moment after the last change
   let syncTimer = 0;
@@ -93,6 +96,7 @@ async function start(root: HTMLElement) {
     if (account.email && navigator.onLine) void sync.run();
   };
   store.subscribe(() => {
+    forgetLocks();
     ui.refresh();
     if (store.journal === store.base) return;
     clearTimeout(syncTimer);
@@ -124,6 +128,7 @@ async function start(root: HTMLElement) {
       void storage.flush();
     } else lock.returned();
     if (lock.locked) return showLock();
+    ui.closeUp();
     if (!here) return;
     ui.refresh(); // it may be another day by now
     backUp();

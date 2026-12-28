@@ -42,7 +42,11 @@ export interface Screen {
   /** The screen is going away. */
   leave?(): void;
 }
-export type MakeScreen = (ui: Ui) => Screen;
+export interface MakeScreen {
+  (ui: Ui): Screen;
+  /** The chapter that the screen is about, see aboutChapter(). */
+  chapterId?: () => string | null;
+}
 interface Place {
   make: MakeScreen;
   scroll: number | null;
@@ -58,6 +62,7 @@ export class Ui {
   private covered = false;
   private toastTimer = 0;
   private toastTime = 0;
+  private hideTimer = 0;
 
   constructor(
     root: HTMLElement,
@@ -84,6 +89,8 @@ export class Ui {
   }
   private draw() {
     if (this.covered) return; // uncover() draws it
+    this.services.lock.keepOpen(this.places.flatMap(({ make }) => make.chapterId?.() ?? []));
+    this.hide();
     this.screen = this.place.make(this);
     this.main.replaceChildren(this.screen.el);
     const { scroller } = this;
@@ -117,8 +124,28 @@ export class Ui {
     this.places.pop();
     this.draw();
   };
+  /** Draw the same screen again from the start, because a chapter was opened or closed. */
+  redraw() {
+    if (this.covered) return;
+    this.away();
+    this.draw();
+  }
+  /** Time has passed: ask for the password when this screen is about a chapter that is closed by now. */
+  closeUp() {
+    const id = this.place.make.chapterId?.();
+    if (id && this.services.lock.isClosed(id)) this.redraw();
+  }
+  /** Keep the app out of the list of recent apps while there is something in it to hide. */
+  private hide() {
+    clearTimeout(this.hideTimer);
+    const { lock, native } = this.services;
+    const tell = () => void native?.guard.hide({ on: lock.hides });
+    if (lock.hides) tell();
+    else this.hideTimer = window.setTimeout(tell, 1000); // Android may be taking its picture right now
+  }
   /** Something changed: show it. */
   refresh = () => {
+    this.hide();
     if (this.covered || !this.screen) return;
     if (this.screen.changed) return this.screen.changed();
     this.place.scroll = this.scroller?.scrollTop ?? null;
@@ -131,6 +158,7 @@ export class Ui {
   cover(make: MakeScreen) {
     if (!this.covered) this.away();
     this.covered = true;
+    this.hide();
     this.toast('');
     this.main.replaceChildren(make(this).el);
   }
