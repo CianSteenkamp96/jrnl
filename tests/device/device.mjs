@@ -16,6 +16,8 @@ const plugin = (page, name, method, options = {}) =>
   );
 const step = (text) => console.log(`ok  ${text}`);
 
+shell('settings put global hide_error_dialogs 1'); // about other apps that are slow on an emulator
+
 // ---------- Android starts the screen again while it opens, here because of another letter size
 for (const delay of [0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1]) {
   shell(`am force-stop ${APP}`);
