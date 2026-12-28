@@ -90,13 +90,8 @@ export class Phone {
   button = (name: string | RegExp) =>
     this.page.getByRole('button', { name, exact: typeof name === 'string' });
   tap = (name: string | RegExp) => this.button(name).click();
-  /** Press and hold. */
-  async hold(name: string | RegExp) {
-    await this.button(name).hover();
-    await this.page.mouse.down();
-    await this.page.clock.fastForward(600);
-    await this.page.mouse.up();
-  }
+  /** Press and hold: Android's long press reaches the page as `contextmenu`, and here a right click does. */
+  hold = (name: string | RegExp) => this.button(name).click({ button: 'right' });
   field = (name: string) => this.page.getByLabel(name, { exact: true });
   heading = (name: string) => this.page.getByRole('heading', { name, exact: true });
 

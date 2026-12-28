@@ -25,6 +25,7 @@ const flags = () => {
 const step = (text) => console.log(`ok  ${text}`);
 
 shell('settings put global hide_error_dialogs 1'); // about other apps that are slow on an emulator
+shell('settings put secure long_press_timeout 1000'); // slower than usual, as people can set it
 
 // ---------- Android starts the screen again while it opens, here because of another letter size
 for (const delay of [0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1]) {
@@ -75,9 +76,35 @@ await tap(page, 'Import 2 entries');
 await page.getByRole('heading', { name: 'Holiday' }).waitFor();
 step('a shared note becomes a chapter');
 
+// ---------- pressing and holding, with a real finger
+const hold = async (what, title) => {
+  const { x, y } = await page
+    .locator(what)
+    .first()
+    .evaluate((el) => {
+      const box = el.getBoundingClientRect();
+      return { x: (box.left + 60) * devicePixelRatio, y: (box.top + 20) * devicePixelRatio };
+    });
+  const at = `${Math.round(x)} ${Math.round(y)}`;
+  shell(`input swipe ${at} ${at} 2500`);
+  await wait(800);
+  shot(`4-hold-${what.slice(1)}`);
+  await page.getByRole('dialog', { name: title }).waitFor(); // also: lifting the finger did not close it
+  const selected = await page.evaluate(() => {
+    const field = document.querySelector('.sheet input.field');
+    return `${getSelection()}${field ? field.value.slice(field.selectionStart, field.selectionEnd) : ''}`;
+  });
+  assert.equal(selected, '', 'holding selects no text');
+  shell('input keyevent KEYCODE_BACK'); // closes the sheet
+  await page.getByRole('dialog').waitFor({ state: 'detached' });
+};
+await hold('.entry', /2025/);
+await tap(page, 'Back');
+await hold('.chapter', 'Chapter');
+step('holding an entry or a chapter offers to delete it, and selects no text');
+
 // ---------- the keyboard
 shell('settings put secure show_ime_with_hard_keyboard 1');
-await tap(page, 'Back');
 await tap(page, 'New chapter');
 await page.getByLabel('Title', { exact: true }).fill('Long');
 await tap(page, 'Create');
