@@ -54,43 +54,16 @@ export const iconButton = (name: Icon, label: string, click: () => void) =>
 export const button = (label: Child, click: () => void, props: Props = {}) =>
   h('button', { type: 'button', ...props, on: { click } }, label);
 
-const HOLD_AFTER = 500;
-const STILL = 10; // how far a finger that holds may move, in pixels
-
-/** Let a button do something else when it is pressed and held. */
+/**
+ * Let a button do something else when it is pressed and held. The browser says when: with a clock of our own,
+ * its long press could still come after ours, and select text in whatever had appeared by then.
+ */
 export function onHold(el: HTMLButtonElement, held: () => void) {
-  let timer = 0;
-  let from = { x: 0, y: 0 };
-  const cancel = () => clearTimeout(timer);
-  el.addEventListener('pointerdown', (e) => {
-    cancel();
-    if (!e.isPrimary || e.button !== 0) return;
-    from = { x: e.clientX, y: e.clientY };
-    timer = window.setTimeout(() => {
-      if (!el.isConnected) return;
-      ignoreRelease();
-      held();
-    }, HOLD_AFTER);
-  });
-  el.addEventListener('pointermove', (e) => {
-    if (Math.hypot(e.clientX - from.x, e.clientY - from.y) > STILL) cancel();
-  });
-  for (const end of ['pointerup', 'pointercancel', 'pointerleave'] as const) el.addEventListener(end, cancel);
-  el.addEventListener('contextmenu', (e) => e.preventDefault());
-  return el;
-}
-
-/** Letting go after holding can still count as a tap, on whatever is under the finger by then. */
-function ignoreRelease() {
-  const ignore = (e: Event) => {
+  el.addEventListener('contextmenu', (e) => {
     e.preventDefault();
-    e.stopImmediatePropagation();
-  };
-  const stop = () => window.removeEventListener('click', ignore, true);
-  window.addEventListener('click', ignore, true);
-  window.addEventListener('pointerdown', stop, { capture: true, once: true });
-  for (const end of ['pointerup', 'pointercancel'])
-    window.addEventListener(end, () => setTimeout(stop, 300), { capture: true, once: true });
+    held();
+  });
+  return el;
 }
 
 /** One choice out of a few, as a row of words. */

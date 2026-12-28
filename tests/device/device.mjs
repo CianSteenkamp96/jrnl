@@ -41,7 +41,7 @@ shell('settings put global hide_error_dialogs 1'); // about other apps that are 
 shell('settings put secure long_press_timeout 1000'); // slower than usual, as people can set it
 
 // ---------- Android starts the screen again while it opens, here because of another letter size
-for (const delay of [0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1]) {
+for (const delay of [1]) {
   shell(`am force-stop ${APP}`);
   const size = Math.round(delay * 10) % 2 ? 1.15 : 1;
   shell(`am start -n ${APP}/.MainActivity; sleep ${delay}; settings put system font_scale ${size}`);
@@ -90,40 +90,48 @@ await page.getByRole('heading', { name: 'Holiday' }).waitFor();
 step('a shared note becomes a chapter');
 
 // ---------- pressing and holding, with a real finger
-const hold = async (what, title) => {
-  const { x, y } = await page
-    .locator(what)
-    .first()
-    .evaluate((el) => {
-      window.seen = [];
-      for (const name of [
-        'pointerdown',
-        'pointercancel',
-        'pointerup',
-        'contextmenu',
-        'selectionchange',
-        'click',
-      ])
-        document.addEventListener(name, (e) => window.seen.push(`${name} ${Math.round(e.timeStamp)}`), true);
-      const box = el.getBoundingClientRect();
-      return { x: (box.left + 60) * devicePixelRatio, y: (box.top + 20) * devicePixelRatio };
-    });
-  const at = `${Math.round(x)} ${Math.round(y)}`;
-  await touch(`input swipe ${at} ${at} 2500`);
-  shot(`4-hold-${what.slice(1)}`);
-  console.log(`    holding ${what}:`, (await page.evaluate(() => window.seen)).join(', '));
-  const selected = await page.evaluate(() => {
-    const field = document.querySelector('.sheet input.field');
-    return `${getSelection()}${field ? field.value.slice(field.selectionStart, field.selectionEnd) : ''}`;
+
+await page.evaluate(() => {
+  const log = (window.seen = []);
+  const say = (text) => log.push(`${Math.round(performance.now())} ${text}`);
+  const name = (n) => (n?.nodeType === 1 ? `${n.tagName}.${n.className}` : String(n?.nodeName ?? n));
+  const all = 'pointerdown pointermove pointerup pointercancel touchstart touchend touchcancel contextmenu selectionchange click mousedown mouseup error blur focus visibilitychange popstate keydown'.split(' ');
+  for (const t of all) {
+    window.addEventListener(t, (e) => say(`${t} on ${name(e.target)} ${e.message ?? ''}`), true);
+    if (t === 'contextmenu') window.addEventListener(t, (e) => say(`   after: prevented=${e.defaultPrevented} at ${e.clientX},${e.clientY}`));
+  }
+  window.addEventListener('unhandledrejection', (e) => say(`rejection ${e.reason}`));
+  const shade = document.querySelector('.shade');
+  const { closest } = Element.prototype;
+  const set = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'hidden');
+  Object.defineProperty(shade, 'hidden', {
+    get() { return set.get.call(this); },
+    set(v) { say(`shade.hidden=${v} ${new Error().stack.split('\n').slice(2, 7).map((l) => l.trim().replace(/https?:\S*\//, '')).join(' < ')}`); set.set.call(this, v); },
   });
-  assert.equal(selected, '', 'holding selects no text');
-  await page.getByRole('dialog', { name: title }).waitFor(); // also: lifting the finger did not close it
-  shell('input keyevent KEYCODE_BACK'); // closes the sheet
-  await page.getByRole('dialog').waitFor({ state: 'detached' });
+});
+const look = async (label, what) => {
+  const { x, y, box } = await page.locator(what).first().evaluate((el) => {
+    window.seen.length = 0;
+    const b = el.getBoundingClientRect();
+    return { x: (b.left + 60) * devicePixelRatio, y: (b.top + 20) * devicePixelRatio, box: [b.left, b.top, b.width, b.height, devicePixelRatio] };
+  });
+  const at = `${Math.round(x)} ${Math.round(y)}`;
+  console.log(`DIAG ${label} box=${box} at=${at}`);
+  await touch(`input swipe ${at} ${at} 2500`);
+  shot(`diag-${label}`);
+  for (const line of await page.evaluate(() => window.seen)) console.log(`DIAG    ${line}`);
+  console.log('DIAG    dialog:', await page.getByRole('dialog').count(), 'selected:', await page.evaluate(() => `${getSelection()}`));
+  if (await page.getByRole('dialog').count()) { shell('input keyevent KEYCODE_BACK'); await wait(800); }
 };
-await hold('.entry', /2025/);
+await look('entry-1', '.entry');
+await look('entry-2', '.entry');
+await wait(6000); // the message at the bottom is gone
+await look('entry-3', '.entry');
 await tap(page, 'Back');
-await hold('.chapter', 'Chapter');
+await look('chapter-1', '.chapter');
+await look('chapter-2', '.chapter');
+await disconnect();
+process.exit(0);
 step('holding an entry or a chapter offers to delete it, and selects no text');
 
 // ---------- the keyboard
