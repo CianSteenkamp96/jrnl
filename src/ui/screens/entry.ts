@@ -5,6 +5,7 @@ import { dictationBar } from '../dictationBar';
 import { button, h, iconButton } from '../dom';
 import { bar } from '../parts';
 import type { MakeScreen, Ui } from '../ui';
+import { askAbout, jurnoScreen } from './jurno';
 
 const SAVE_AFTER = 500;
 
@@ -79,12 +80,23 @@ export const entryScreen =
       if (had) binned(ui, id);
     };
 
+    const askJurno = () => {
+      const { chapterId } = at;
+      ui.open(jurnoScreen(askAbout(ui, { chapterId, when: 'dates', from: draft.date, to: draft.date })));
+    };
+
     const dictation = dictationBar(ui, text, typed);
     show();
     const el = h(
       'div',
       { class: `screen paper c-${chapter?.color ?? 'grey'}` },
-      bar(ui, chapter?.title ?? '', iconButton('bin', 'Delete entry', remove), button('Done', ui.back)),
+      bar(
+        ui,
+        chapter?.title ?? '',
+        iconButton('ask', 'Ask Jurno', askJurno),
+        iconButton('bin', 'Delete entry', remove),
+        button('Done', ui.back),
+      ),
       h('label', { class: 'date' }, dateText, date),
       text,
       dictation.el,

@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import { expect, fakeDrive, test } from './phone';
 
 test('signing in backs up the journal, and later changes follow by themselves', async ({ phone, page }) => {
@@ -98,14 +99,48 @@ test('an export can be restored on an empty phone', async ({ phone, page }) => {
   await expect(phone.button(/^Garden/)).toBeVisible();
 });
 
-test('offers a newer version and installs it', async ({ phone, page }) => {
-  await page.route('https://api.github.com/**', (r) => r.fulfill({ json: { tag_name: 'v99.0.0' } }));
+const newer = (page: Page, ...files: string[]) =>
+  page.route('https://api.github.com/**', (r) =>
+    r.fulfill({
+      json: { tag_name: 'v99.0.0', assets: ['jrnl.apk', ...files].map((name) => ({ name })) },
+    }),
+  );
+const FILES = 'https://github.com/CianSteenkamp96/jrnl/releases/download/v99.0.0';
+
+test('a newer version comes in without Android installing anything', async ({ phone, page }) => {
+  await newer(page, 'web-n1.zip', 'web-n1.zip.sig');
   await phone.tap('Settings');
   await expect(page.getByText('Version 99.0.0 is ready')).toBeVisible();
   await phone.tap('Update');
-  expect(await phone.calls('Updater.install')).toEqual([
-    { url: 'https://github.com/CianSteenkamp96/jrnl/releases/download/v99.0.0/jrnl.apk' },
-  ]);
+  await expect.poll(() => phone.calls('WebUpdate.restart')).toHaveLength(1);
+  expect(await phone.calls('WebUpdate.install')).toEqual([{ url: `${FILES}/web-n1.zip`, version: '99.0.0' }]);
+  expect(await phone.calls('Updater.install')).toEqual([]);
+});
+
+test('Android installs a version that needs more than new pages', async ({ phone, page }) => {
+  await newer(page, 'web-n2.zip', 'web-n2.zip.sig');
+  await phone.tap('Settings');
+  await expect(page.getByText(/Android has to install this one.*Auto Blocker/)).toBeVisible();
+  await phone.tap('Update');
+  expect(await phone.calls('Updater.install')).toEqual([{ url: `${FILES}/jrnl.apk` }]);
+  expect(await phone.calls('WebUpdate.install')).toEqual([]);
+});
+
+test('when the new pages do not come in, nothing changes and it says so', async ({ phone, page }) => {
+  await newer(page, 'web-n1.zip', 'web-n1.zip.sig');
+  await phone.android(() => {
+    window.android.answers['WebUpdate.install'] = () => {
+      throw Object.assign(new Error('no'), { code: 'DOWNLOAD' });
+    };
+  });
+  await phone.tap('Settings');
+  await phone.tap('Update');
+  await expect(page.getByText('The update did not work')).toBeVisible();
+  expect(await phone.calls('WebUpdate.restart')).toEqual([]);
+});
+
+test('the app reports that it started, so that a broken update can be undone', async ({ phone }) => {
+  await expect.poll(() => phone.calls('WebUpdate.ready')).toHaveLength(1);
 });
 
 test('looks for a newer version when asked', async ({ phone, page }) => {

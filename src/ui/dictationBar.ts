@@ -1,6 +1,7 @@
 import type { SpeechProblem } from '../app/dictator';
 import { LANGUAGES, type Language } from '../app/settings';
 import { SpokenField } from '../app/spokenField';
+import { showCursor } from './cursor';
 import { choices, h, icon } from './dom';
 import type { Ui } from './ui';
 
@@ -9,8 +10,11 @@ const PROBLEMS: Record<SpeechProblem, string> = {
   OFFLINE: 'There is no connection, and the phone cannot do this language by itself.',
   LANGUAGE: 'This phone cannot listen in that language.',
   BUSY: 'Another app is using the microphone.',
+  SILENCE: 'Dictation stopped, because it heard nothing for three minutes.',
   FAILED: 'Dictation stopped working. Please try again.',
 };
+
+const AUTO = 'Auto tells English and Dutch apart. For Afrikaans, choose Afrikaans.';
 
 /** The languages and the microphone below a text field. `changed` runs when speech changed the text. */
 export function dictationBar(
@@ -23,19 +27,28 @@ export function dictationBar(
 
   const spoken = new SpokenField(field);
   const note = h('small', { class: 'listening' });
-  const mic = h('button', { type: 'button', class: 'mic', on: { click: () => press() } });
+  const mic = h('button', {
+    type: 'button',
+    class: 'mic',
+    // Keep the keyboard until the press is complete: when it slides away, this button moves.
+    on: { mousedown: (e: Event) => e.preventDefault(), click: () => press() },
+  });
+  /** Why it stopped by itself. Stays until dictation starts again, so that it can be read and passed on. */
+  let stopped = '';
   const show = ({ listening, online } = dictator.state) => {
     mic.classList.toggle('on', listening);
     mic.setAttribute('aria-label', listening ? 'Stop dictating' : 'Dictate');
     mic.replaceChildren(icon(listening ? 'stop' : 'mic'));
-    note.textContent = listening ? (online ? 'Listening, through Google' : 'Listening') : '';
+    const hint = settings.get('language') === 'auto' ? AUTO : '';
+    note.textContent = listening ? (online ? 'Listening, through Google' : 'Listening') : stopped || hint;
   };
   const heard = (fn: () => void) => {
     fn();
-    field.scrollTop = field.scrollHeight;
+    showCursor(field);
     changed();
   };
-  const start = () =>
+  const start = () => {
+    stopped = '';
     void dictator.start(
       {
         words: (text, final) => heard(() => (final ? spoken.final(text) : spoken.interim(text))),
@@ -43,10 +56,14 @@ export function dictationBar(
           if (!state.listening) heard(() => spoken.final(''));
           show(state);
         },
-        problem: (code) => ui.toast(PROBLEMS[code] ?? PROBLEMS.FAILED),
+        problem: (code, detail) => {
+          stopped = `${PROBLEMS[code] ?? PROBLEMS.FAILED}${detail ? ` (${detail})` : ''}`;
+          ui.toast(stopped);
+        },
       },
       settings.speech(),
     );
+  };
   const press = () => {
     if (dictator.state.listening) return void dictator.stop();
     field.blur(); // the keyboard would only be in the way
@@ -59,7 +76,8 @@ export function dictationBar(
     languages.replaceChildren(
       choices('Language', options, settings.get('language'), (language) => {
         void settings.set({ language });
-        if (!dictator.state.listening) return;
+        stopped = '';
+        if (!dictator.state.listening) return show();
         spoken.final(''); // the other language starts a new phrase
         start();
       }),

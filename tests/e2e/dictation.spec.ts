@@ -7,9 +7,7 @@ test.beforeEach(async ({ phone }) => {
 
 test('spoken words appear at the cursor and are saved', async ({ phone, page }) => {
   await phone.tap('Dictate');
-  expect(await phone.calls('Dictation.start')).toEqual([
-    { language: 'en-GB', choices: ['en-GB', 'af-ZA', 'nl-NL'] },
-  ]);
+  expect(await phone.calls('Dictation.start')).toEqual([{ language: 'en-GB', choices: ['en-GB', 'nl-NL'] }]);
   await phone.emit('Dictation', 'state', { listening: true, online: false });
   await phone.emit('Dictation', 'words', { text: 'this morning', final: false });
   await expect(phone.field('Entry')).toHaveValue('This morning');
@@ -91,4 +89,48 @@ test('another language in the middle of a sentence keeps that sentence', async (
   await page.getByRole('radio', { name: 'Nederlands' }).click();
   await phone.emit('Dictation', 'words', { text: 'en toen', final: false });
   await expect(phone.field('Entry')).toHaveValue('Today I walked to the beach en toen');
+});
+
+test('why it stopped stays on the screen until dictation starts again', async ({ phone, page }) => {
+  await phone.tap('Dictate');
+  await phone.emit('Dictation', 'state', { listening: true, online: true });
+  await phone.emit('Dictation', 'problem', { code: 'FAILED', detail: 11 });
+  await phone.emit('Dictation', 'state', { listening: false, online: false });
+  await page.clock.fastForward(60_000);
+  await expect(page.locator('.listening')).toHaveText('Dictation stopped working. Please try again. (11)');
+  await phone.tap('Dictate');
+  await phone.emit('Dictation', 'state', { listening: true, online: true });
+  await expect(page.locator('.listening')).toHaveText('Listening, through Google');
+});
+
+test('Auto says that it does not know Afrikaans', async ({ page }) => {
+  await page.getByRole('radio', { name: 'Auto' }).click();
+  await expect(page.locator('.listening')).toContainText('For Afrikaans, choose Afrikaans');
+  await page.getByRole('radio', { name: 'Afrikaans' }).click();
+  await expect(page.locator('.listening')).toHaveText('');
+});
+
+test('spoken words in the middle of a long entry stay in sight', async ({ phone, page }) => {
+  await phone.field('Entry').fill(`Begin.${'\nline'.repeat(150)}`);
+  await phone.field('Entry').evaluate((el: HTMLTextAreaElement) => {
+    el.setSelectionRange(6, 6);
+    el.scrollTop = 0;
+  });
+  await phone.tap('Dictate');
+  await phone.emit('Dictation', 'state', { listening: true, online: false });
+  await phone.emit('Dictation', 'words', { text: 'again', final: true });
+  expect(await page.locator('textarea').evaluate((el) => el.scrollTop)).toBe(0);
+});
+
+test('pressing the microphone does not move it away by closing the keyboard first', async ({
+  phone,
+  page,
+}) => {
+  await expect(phone.field('Entry')).toBeFocused();
+  await phone.button('Dictate').hover();
+  await page.mouse.down();
+  await expect(phone.field('Entry')).toBeFocused();
+  await page.mouse.up();
+  await expect(phone.field('Entry')).not.toBeFocused();
+  expect(await phone.calls('Dictation.start')).toHaveLength(1);
 });

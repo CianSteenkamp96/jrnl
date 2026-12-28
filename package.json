@@ -1,6 +1,6 @@
 {
   "name": "jrnl",
-  "version": "1.0.0",
+  "version": "1.2.0",
   "private": true,
   "type": "module",
   "description": "JRNL: a plain journal for Android, with chapters, one entry a day, and dictation.",
@@ -17,7 +17,7 @@
     "test:watch": "vitest",
     "test:e2e": "playwright test",
     "check": "npm run lint && npm run test && npm run build && npm run test:e2e",
-    "android:sync": "npm run build && cap sync android"
+    "android:sync": "npm run build && cap sync android && node scripts/native-id.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^8.7.2",

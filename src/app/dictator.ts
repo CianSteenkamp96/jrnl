@@ -1,4 +1,4 @@
-export type SpeechProblem = 'PERMISSION' | 'OFFLINE' | 'LANGUAGE' | 'BUSY' | 'FAILED';
+export type SpeechProblem = 'PERMISSION' | 'OFFLINE' | 'LANGUAGE' | 'BUSY' | 'SILENCE' | 'FAILED';
 export interface SpeechState {
   listening: boolean;
   online: boolean;
@@ -9,12 +9,13 @@ export interface Recogniser {
   stop(): Promise<void>;
   addListener(name: 'words', fn: (e: { text: string; final: boolean }) => void): unknown;
   addListener(name: 'state', fn: (e: SpeechState) => void): unknown;
-  addListener(name: 'problem', fn: (e: { code: SpeechProblem }) => void): unknown;
+  addListener(name: 'problem', fn: (e: { code: SpeechProblem; detail?: number }) => void): unknown;
 }
 export interface Hearer {
   words(text: string, final: boolean): void;
   state(state: SpeechState): void;
-  problem(code: SpeechProblem): void;
+  /** `detail` is Android's own number for it. */
+  problem(code: SpeechProblem, detail?: number): void;
 }
 
 /** Passes what the phone hears to whichever field is listening now, and to no other. */
@@ -25,7 +26,7 @@ export class Dictator {
 
   constructor(private readonly recogniser: Recogniser) {
     recogniser.addListener('words', ({ text, final }) => this.hearer?.words(text, final));
-    recogniser.addListener('problem', ({ code }) => this.hearer?.problem(code));
+    recogniser.addListener('problem', ({ code, detail }) => this.hearer?.problem(code, detail));
     recogniser.addListener('state', (state) => {
       // It only began after the field was gone, for example because Android first asked for permission.
       if (!this.hearer && state.listening) return void this.stop();

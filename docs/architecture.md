@@ -5,7 +5,7 @@ flowchart TD
   main["main.ts: puts everything together"]
   ui["ui: screens"]
   platform["platform: disk, Drive, Android"]
-  app["app: saving, sync, lock, dictation"]
+  app["app: saving, sync, lock, dictation, Jurno"]
   domain["domain: the rules of the journal"]
   java["Java plugins in android/"]
   main --> ui & platform & app
@@ -17,13 +17,13 @@ flowchart TD
 
 An arrow means "knows about". The linter refuses imports in the other direction for `domain` and `app`.
 
-| Layer            | What is in it                                                                                                                                     |
-| ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `src/domain`     | Pure functions: a journal goes in, a new journal comes out. No clock, no disk, no screen.                                                         |
-| `src/app`        | Things with a state: the store, a draft, sync, the lock. They reach the outside through the interfaces in `ports.ts`, so tests can use stand-ins. |
-| `src/platform`   | The real versions of those interfaces: IndexedDB, Google Drive over its web API, and typed doors to the Java plugins (`native.ts`).               |
-| `src/ui`         | Each screen is a function that builds its elements. `ui.ts` shows one at a time and remembers the way back.                                       |
-| `android/…/jrnl` | One Java class per thing that a web page cannot do: `Dictation`, `DriveAuth`, `Guard` (fingerprint, hiding), `SharedText`, `Updater`.             |
+| Layer            | What is in it                                                                                                                                                                                   |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/domain`     | Pure functions: a journal goes in, a new journal comes out. No clock, no disk, no screen.                                                                                                       |
+| `src/app`        | Things with a state: the store, a draft, sync, the lock. They reach the outside through the interfaces in `ports.ts`, so tests can use stand-ins.                                               |
+| `src/platform`   | The real versions of those interfaces: IndexedDB, Google Drive and ChatGPT over their web APIs, and typed doors to the Java plugins (`native.ts`).                                              |
+| `src/ui`         | Each screen is a function that builds its elements. `ui.ts` shows one at a time and remembers the way back.                                                                                     |
+| `android/…/jrnl` | One Java class per thing that a web page cannot do: `Dictation`, `DriveAuth`, `Guard` (fingerprint, hiding), `Loopback` (signing in through the browser), `SharedText`, `Updater`, `WebUpdate`. |
 
 ## Saving
 
@@ -55,4 +55,12 @@ Files are found by a label that only JRNL can see, not by name or place, so the 
 
 ## Dictation
 
-Android's recogniser stops at every pause. `Dictation.java` starts it again until the person taps stop, or is silent for a minute. It uses the phone's own recogniser when that has the language, and Google's otherwise. `Dictator` passes the words on to the field that is listening now, and `SpokenField` puts them at the cursor.
+Android's recogniser stops at every pause. `Dictation.java` starts it again until the person taps stop, or is silent for three minutes. It keeps the screen on, because Android stops the microphone when the app is out of sight. When Android's recogniser trips, it tries again for twenty seconds (`Patience`) before it gives up. It uses the phone's own recogniser when that has the language, and Google's otherwise. `Dictator` passes the words on to the field that is listening now, and `SpokenField` puts them at the cursor.
+
+## Sharing
+
+`ShareActivity` takes in what another app shares and hands it to the one JRNL that runs in its own window. Some apps start the receiver inside _their_ window. If that were `MainActivity`, two JRNLs would run at once, each with its own copy of the journal in memory, and the last one to save would win.
+
+## Updates
+
+A release has the whole app (`jrnl.apk`) and the pages alone (`web-<name>.zip`, signed). The name stands for the Android side: the Java code, the settings and the plugins (`scripts/native-id.mjs`). When it is the same as that of the installed app, only the pages are fetched and JRNL starts again with them. Otherwise Android's installer opens. See [decision 8](decisions/0008-pages-update-themselves.md).

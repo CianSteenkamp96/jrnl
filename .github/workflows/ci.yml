@@ -51,13 +51,21 @@ jobs:
         with: { distribution: temurin, java-version: 21, cache: gradle }
       - run: npm ci
       - run: npm run android:sync
-      - name: Android lint, the app, and a newer version to update to
+      - name: Java tests, Android lint, the app, and a newer version to update to
         working-directory: android
         run: |
-          ./gradlew :app:lintDebug :app:assembleDebug --console=plain
+          ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug --console=plain
           cp app/build/outputs/apk/debug/app-debug.apk ../app.apk
           ./gradlew :app:assembleDebug --console=plain -PappVersion=99.0.0
           cp app/build/outputs/apk/debug/app-debug.apk ../update.apk
+      - name: Newer pages for the same app, signed with its debug key
+        run: |
+          store=$(find ~/.android ~/.config/.android -name debug.keystore 2>/dev/null | head -1)
+          keytool -importkeystore -srckeystore "$store" -srcstorepass android -destkeystore debug.p12 -deststoretype pkcs12 -deststorepass android -noprompt
+          openssl pkcs12 -in debug.p12 -passin pass:android -nodes -nocerts | openssl pkey -out debug.pem
+          APP_VERSION=2.0.0 npm run build
+          scripts/web-update.sh 2.0.0 debug.pem update
+          mv update/web-*.zip update/web.zip && mv update/web-*.zip.sig update/web.zip.sig
       - name: Let the emulator use hardware acceleration
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
@@ -71,7 +79,7 @@ jobs:
           profile: pixel_7
           script: |
             adb install app.apk
-            UPDATE_APK=update.apk node tests/device/device.mjs || { adb exec-out screencap -p > shots/failed.png; adb logcat -d | grep -iE "jrnl|capacitor|AndroidRuntime|chromium" | tail -100; exit 1; }
+            WEB_UPDATE=update/web.zip UPDATE_APK=update.apk node tests/device/device.mjs || { adb exec-out screencap -p > shots/failed.png; adb logcat -d | grep -iE "jrnl|capacitor|AndroidRuntime|chromium" | tail -100; exit 1; }
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: screenshots, path: shots }

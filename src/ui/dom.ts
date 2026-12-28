@@ -30,6 +30,8 @@ const PATHS = {
   settings: 'M4 7h10M18 7h2M4 17h2M10 17h10M16 4.5v5M8 14.5v5',
   mic: 'M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3M5 11a7 7 0 0 0 14 0M12 18v3',
   stop: 'M7 7h10v10H7z',
+  ask: 'M4 5h16v11h-9l-5 4v-4H4z',
+  send: 'M5 12h14M13 6l6 6-6 6',
   pen: 'M4 20l1-4L16 5l3 3L8 19z',
   color: 'M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11',
   bin: 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13',

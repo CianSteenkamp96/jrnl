@@ -12,6 +12,8 @@ import android.speech.RecognitionSupport;
 import android.speech.RecognitionSupportCallback;
 import android.speech.RecognizerIntent;
 import android.speech.SpeechRecognizer;
+import android.view.Window;
+import android.view.WindowManager;
 import androidx.annotation.NonNull;
 import androidx.annotation.RequiresApi;
 import com.getcapacitor.JSArray;
@@ -32,7 +34,7 @@ import org.json.JSONException;
  * Turns speech into text with Android's own recogniser, on the phone itself where it can.
  *
  * Android stops listening after every pause. This class starts it again until the person taps stop, or has said
- * nothing for a minute. Sends "words" { text, final }, "state" { listening, online } and "problem" { code }.
+ * nothing for three minutes. Sends "words" { text, final }, "state" { listening, online } and "problem" { code, detail }.
  * Everything runs on the main thread, as Android wants.
  */
 @CapacitorPlugin(
@@ -42,10 +44,11 @@ import org.json.JSONException;
 public class Dictation extends Plugin {
 
     static final String MICROPHONE = "microphone";
-    private static final long SILENCE_MS = 60_000;
+    private static final long SILENCE_MS = 180_000;
     private static final long LAST_WORDS_MS = 2_500;
     private static final int PAUSE_MS = 1_500;
-    private static final int MOST_RETRIES = 3;
+    /** Listening this long without an error means that it works, also when nothing was said. */
+    private static final long WORKS_MS = 3_000;
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private Session session;
@@ -72,7 +75,7 @@ public class Dictation extends Plugin {
             begin(call);
             return;
         }
-        problem("PERMISSION");
+        problem("PERMISSION", 0);
         call.resolve();
     }
 
@@ -130,8 +133,16 @@ public class Dictation extends Plugin {
 
     // ---------- helpers
 
-    private void problem(String code) {
-        notifyListeners("problem", new JSObject().put("code", code));
+    /** `detail`: Android's own number of the error, or 0. */
+    private void problem(String code, int detail) {
+        notifyListeners("problem", new JSObject().put("code", code).put("detail", detail));
+    }
+
+    /** Speaking is not touching: without this the screen goes dark in the middle of a story, and Android stops the app. */
+    private void keepScreenOn(boolean on) {
+        Window window = getActivity().getWindow();
+        if (on) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     }
 
     private boolean hasOnDevice() {
@@ -175,6 +186,18 @@ public class Dictation extends Plugin {
         main.postDelayed(() -> once.accept("no"), 3_000); // some phones never answer
     }
 
+    private static boolean isSilence(int error) {
+        return error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT;
+    }
+
+    private static String reason(int error) {
+        return switch (error) {
+            case SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "OFFLINE";
+            case SpeechRecognizer.ERROR_AUDIO, SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "BUSY";
+            default -> "FAILED";
+        };
+    }
+
     private static boolean has(List<String> tags, String language) {
         for (String tag : tags) if (tag.replace('_', '-').equalsIgnoreCase(language)) return true;
         return false;
@@ -212,7 +235,8 @@ public class Dictation extends Plugin {
         private boolean onDevice;
         private boolean stopping;
         private boolean ended;
-        private int retries;
+        private final Patience patience = new Patience();
+        private long listeningSince;
         private long lastWords = SystemClock.elapsedRealtime();
 
         Session(String language, List<String> choices) {
@@ -223,9 +247,10 @@ public class Dictation extends Plugin {
         void open(boolean useOnDevice) {
             if (ended) return;
             if (!useOnDevice && !SpeechRecognizer.isRecognitionAvailable(getContext())) {
-                fail("LANGUAGE");
+                fail("LANGUAGE", 0);
                 return;
             }
+            keepScreenOn(true);
             onDevice = useOnDevice;
             listen();
             notifyListeners("state", new JSObject().put("listening", true).put("online", !onDevice));
@@ -243,7 +268,8 @@ public class Dictation extends Plugin {
 
         private void again() {
             if (ended) return;
-            if (stopping || SystemClock.elapsedRealtime() - lastWords > SILENCE_MS) end(true);
+            if (stopping) end(true);
+            else if (SystemClock.elapsedRealtime() - lastWords > SILENCE_MS) fail("SILENCE", 0);
             else listen();
         }
 
@@ -263,12 +289,15 @@ public class Dictation extends Plugin {
             if (ended) return;
             ended = true;
             if (recogniser != null) recogniser.destroy();
-            if (session == this) session = null;
+            if (session == this) {
+                session = null;
+                keepScreenOn(false);
+            }
             if (tell) notifyListeners("state", new JSObject().put("listening", false).put("online", false));
         }
 
-        private void fail(String code) {
-            problem(code);
+        private void fail(String code, int detail) {
+            problem(code, detail);
             end(true);
         }
 
@@ -278,7 +307,7 @@ public class Dictation extends Plugin {
             String text = found == null || found.isEmpty() ? "" : found.get(0);
             if (text.isEmpty()) return;
             lastWords = SystemClock.elapsedRealtime();
-            retries = 0;
+            patience.good();
             notifyListeners("words", new JSObject().put("text", text).put("final", last));
         }
 
@@ -303,24 +332,31 @@ public class Dictation extends Plugin {
                 return;
             }
             switch (error) {
-                case SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> again();
-                case SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> fail("PERMISSION");
-                case SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> fail("OFFLINE");
-                case SpeechRecognizer.ERROR_AUDIO -> fail("BUSY");
+                case SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> fail("PERMISSION", error);
                 case SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED, SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE -> {
                     if (onDevice) open(false); // Google may know it
-                    else fail("LANGUAGE");
+                    else fail("LANGUAGE", error);
                 }
                 default -> {
-                    // Busy, disconnected and the like often pass.
-                    if (++retries > MOST_RETRIES) fail(error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY ? "BUSY" : "FAILED");
-                    else main.postDelayed(this::again, 300L * retries);
+                    // Nothing said, a bad connection, busy, disconnected: that often passes.
+                    long now = SystemClock.elapsedRealtime();
+                    boolean listened = listeningSince > 0;
+                    if (listened && (isSilence(error) || now - listeningSince > WORKS_MS)) patience.good();
+                    listeningSince = 0;
+                    long wait = patience.bad(now);
+                    if (wait != Patience.GIVE_UP) main.postDelayed(this::again, listened && isSilence(error) ? 0 : wait);
+                    else if (onDevice && SpeechRecognizer.isRecognitionAvailable(getContext())) {
+                        patience.good();
+                        open(false); // Google may do better
+                    } else fail(reason(error), error);
                 }
             }
         }
 
         @Override
-        public void onReadyForSpeech(Bundle params) {}
+        public void onReadyForSpeech(Bundle params) {
+            listeningSince = SystemClock.elapsedRealtime();
+        }
 
         @Override
         public void onBeginningOfSpeech() {}

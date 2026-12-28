@@ -8,7 +8,7 @@ Or scan this with the camera of your phone:
 
 <img src="docs/install-qr.png" alt="QR code that downloads JRNL" width="220">
 
-Open the file when it is downloaded. The first time, Android asks whether your browser may install apps: allow it.
+Open the file when it is downloaded. The first time, Android asks whether your browser may install apps: allow it. On a Samsung phone, turn off **Auto Blocker** until it is installed. Most updates after that come in without all this.
 
 ## What it does
 
@@ -16,6 +16,7 @@ Open the file when it is downloaded. The first time, Android asks whether your b
 - **One entry per chapter per day.** What you add later that day joins the same entry. Older entries can be edited, or given another date.
 - **Dictation** in English, Afrikaans and Dutch.
 - **Import from ColorNote**, one note at a time, with a preview.
+- **Jurno**, if you want: an AI that answers questions about what you wrote, and names the entries it got that from. It runs on your own ChatGPT Plus or Pro plan.
 - **Google Drive**, if you want: a JRNL folder with a text file per chapter that you can read anywhere, and a data file that keeps your devices the same.
 - **A password and fingerprint** on the app, if you want.
 - Search, a bin that keeps things for 30 days, export, and updates from the Settings screen.
@@ -25,6 +26,8 @@ There are no reminders, streaks or word counts.
 ## Your words
 
 The journal is kept on your phone. It only leaves the phone when you sign in to Google Drive, and then it goes straight to your own Drive. JRNL can only see the files that it made there. There is no server in between.
+
+When you ask Jurno something, the entries that you ask about go to OpenAI. The app asks OpenAI not to store them. Without a question, nothing goes there.
 
 When you dictate in a language that your phone cannot do by itself, Android sends the sound to Google; the app shows this while it listens. JRNL does not keep recordings. Once a day the app asks GitHub whether there is a newer version, and sends nothing about you.
 

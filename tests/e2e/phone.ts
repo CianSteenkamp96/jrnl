@@ -23,8 +23,10 @@ const METHODS: Record<string, string[]> = {
   Dictation: ['info', 'start', 'stop', 'offline', 'download'],
   DriveAuth: ['authorize', 'clear'],
   Guard: ['available', 'trust', 'check', 'hide'],
+  Loopback: ['listen', 'open'],
   SharedText: ['take'],
   Updater: ['install'],
+  WebUpdate: ['info', 'install', 'restart', 'ready'],
   Filesystem: ['writeFile', 'readFile'],
   Share: ['share'],
 };
@@ -38,6 +40,7 @@ function install(methods: Record<string, string[]>) {
       'Dictation.info': () => ({ available: true, auto: true }),
       'Dictation.offline': () => ({ state: 'ready' }),
       'Guard.available': () => ({ fingerprint: true }),
+      'WebUpdate.info': () => ({ native: 'n1' }),
       'Filesystem.writeFile': () => ({ uri: 'file:///cache/x' }),
     },
     emit: (plugin, event, data = {}) => {

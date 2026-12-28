@@ -1,4 +1,5 @@
 import { ENGLISH, type English, LANGUAGES, type Language } from '../../app/settings';
+import type { NewVersion } from '../../app/updates';
 import { readBackup, writeBackup } from '../../domain/backupFile';
 import { shortDate, toDate } from '../../domain/dates';
 import { binned } from '../../domain/journal';
@@ -9,6 +10,7 @@ import { bar, pickFile, row, toggle } from '../parts';
 import type { MakeScreen, Ui } from '../ui';
 import { binScreen } from './bin';
 import { importScreen, newImport } from './import';
+import { CONNECT_HINT, connectChatGpt } from './jurno';
 
 const RELEASES = 'https://github.com/CianSteenkamp96/jrnl/releases';
 const message = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong.');
@@ -57,6 +59,33 @@ function drivePart(ui: Ui) {
         disabled: state.status === 'syncing',
       }),
     ),
+  ];
+}
+
+function jurnoPart(ui: Ui) {
+  const { chatGpt, models } = ui.services;
+  if (!chatGpt.available) return h('p', { class: 'hint' }, 'Jurno only works in the Android app.');
+  if (!chatGpt.connected) return row('Connect ChatGPT', CONNECT_HINT, () => void connectChatGpt(ui));
+  const model = h('select', {
+    'aria-label': 'Model',
+    on: { change: () => void models.choose(model.value) },
+  });
+  Promise.all([models.list(), models.chosen()]).then(
+    ([list, chosen]) => {
+      model.replaceChildren(...list.map((m) => h('option', { value: m.id }, m.name)));
+      model.value = chosen;
+    },
+    (e) => model.replaceChildren(h('option', {}, message(e))),
+  );
+  const disconnect = async () => {
+    await chatGpt.disconnect();
+    ui.services.jurno.clear();
+    ui.refresh();
+  };
+  return [
+    h('p', { class: 'row' }, h('span', {}, 'ChatGPT', h('small', {}, chatGpt.email))),
+    h('label', { class: 'row' }, h('span', {}, 'Model'), model),
+    h('div', { class: 'ends' }, button('Disconnect', disconnect)),
   ];
 }
 
@@ -219,20 +248,33 @@ function dictationPart(ui: Ui) {
 }
 
 function updatePart(ui: Ui) {
-  const { updates, native } = ui.services;
+  const { updates, native, storage } = ui.services;
   const line = h('p', { class: 'hint' }, `JRNL ${__APP_VERSION__}`);
   const box = h('div', {}, line);
   if (!native) return box;
-  const offer = (version: string) => {
-    line.textContent = `Version ${version} is ready. The app closes to install it; your journal stays as it is.`;
+  const offer = async ({ version, assets }: NewVersion) => {
+    const files = `${RELEASES}/download/v${version}`;
+    const { native: side } = await native.webUpdate.info();
+    const pages = `web-${side}.zip`;
+    const quick = assets.includes(pages);
+    line.textContent = quick
+      ? `Version ${version} is ready. JRNL starts again with it; your journal stays as it is.`
+      : `Version ${version} is ready. Android has to install this one; your journal stays as it is. On a Samsung phone, turn off Auto Blocker until it is done.`;
     const install = async () => {
       go.disabled = true;
-      const listener = await native.updater.addListener('progress', ({ percent }) => {
+      const from = quick ? native.webUpdate : native.updater;
+      const listener = await from.addListener('progress', ({ percent }) => {
         line.textContent = percent < 100 ? `Downloading… ${percent}%` : 'Installing…';
       });
       try {
-        await native.updater.install({ url: `${RELEASES}/download/v${version}/jrnl.apk` });
-        line.textContent = `Android is installing version ${version}. Open JRNL again afterwards.`;
+        if (quick) {
+          await native.webUpdate.install({ url: `${files}/${pages}`, version });
+          await storage.flush();
+          await native.webUpdate.restart();
+        } else {
+          await native.updater.install({ url: `${files}/jrnl.apk` });
+          line.textContent = `Android is installing version ${version}. Open JRNL again afterwards.`;
+        }
       } catch (e) {
         line.textContent =
           errorCode(e) === 'ALLOW'
@@ -249,14 +291,14 @@ function updatePart(ui: Ui) {
   const look = async () => {
     try {
       const version = await updates.check(true);
-      if (version) offer(version);
+      if (version) await offer(version);
       else ui.toast('You have the newest version.');
     } catch {
       ui.toast('GitHub cannot be reached. Please try again later.');
     }
   };
   box.append(button('Check for updates', look, { class: 'plain' }));
-  void updates.check().then((version) => version && offer(version));
+  void updates.check().then((version) => version && void offer(version));
   return box;
 }
 
@@ -277,8 +319,12 @@ export const settingsScreen: MakeScreen = (ui) => {
   const showDrive = () => drive.replaceChildren(...h('div', {}, drivePart(ui)).childNodes);
   const lock = h('div');
   const showLock = () => lock.replaceChildren(...h('div', {}, lockPart(ui)).childNodes);
+  const jurno = h('div');
+  let connected = ui.services.chatGpt.connected;
+  const showJurno = () => jurno.replaceChildren(...h('div', {}, jurnoPart(ui)).childNodes);
   showDrive();
   showLock();
+  showJurno();
   return {
     el: h(
       'div',
@@ -289,6 +335,8 @@ export const settingsScreen: MakeScreen = (ui) => {
         { class: 'body' },
         h('h2', {}, 'Google Drive'),
         drive,
+        h('h2', {}, 'Jurno'),
+        jurno,
         h('h2', {}, 'Lock'),
         lock,
         h('h2', {}, 'Dictation'),
@@ -316,6 +364,9 @@ export const settingsScreen: MakeScreen = (ui) => {
     changed: () => {
       showDrive();
       showLock();
+      if (connected === ui.services.chatGpt.connected) return;
+      connected = ui.services.chatGpt.connected;
+      showJurno();
     },
   };
 };

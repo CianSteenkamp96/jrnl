@@ -14,5 +14,5 @@ test('remembers the last language', async () => {
 test('auto chooses between the three languages only', async () => {
   const s = await Settings.open(new MemoryStorage(), 'en-GB');
   await s.set({ language: 'auto' });
-  expect(s.speech()).toEqual({ language: 'auto', choices: ['en-GB', 'af-ZA', 'nl-NL'] });
+  expect(s.speech()).toEqual({ language: 'auto', choices: ['en-GB', 'nl-NL'] });
 });

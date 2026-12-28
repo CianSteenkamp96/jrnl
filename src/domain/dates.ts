@@ -12,6 +12,11 @@ const local = (date: DateText) => {
   return new Date(y, m - 1, d);
 };
 
+export const daysBefore = (date: DateText, days: number): DateText => {
+  const [y, m, d] = parts(date);
+  return toDate(new Date(y, m - 1, d - days));
+};
+
 export const isDate = (text: string): boolean =>
   /^\d{4}-\d\d-\d\d$/.test(text) && toDate(local(text)) === text;
 
