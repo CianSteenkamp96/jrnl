@@ -128,27 +128,22 @@ assert.match(
 );
 shell(`pm grant ${APP} android.permission.RECORD_AUDIO`);
 const awake = () => flags().includes('KEEP_SCREEN_ON');
-await page.evaluate(async () => {
-  const { Dictation } = window.Capacitor.Plugins;
-  window.seen = [];
-  await Dictation.addListener('state', (e) => window.seen.push(e.listening ? 'listening' : 'stopped'));
-  await Dictation.addListener('problem', (e) => window.seen.push(`${e.code} ${e.detail}`));
-  setTimeout(() => Dictation.start({ language: 'en-US', choices: ['en-US'] }), 4000);
-  setTimeout(() => window.seen.push('stop') && Dictation.stop(), 10_000);
-});
+await tap(page, 'Write today');
+await tap(page, 'Dictate');
+await page.getByRole('button', { name: 'Stop dictating' }).waitFor();
 await disconnect(); // the connection of this test also keeps the screen on
-await wait(2000);
-assert.equal(awake(), false, 'the screen may go dark when nobody dictates');
-await wait(4500);
-const light = awake();
-await wait(8000);
-assert.equal(awake(), false, 'and also after dictating');
-page = await connect('.screen');
-const heard = await page.evaluate(() => window.seen);
-console.log('    dictation:', speech, heard.join(', '), light ? '(screen stays on)' : '');
-assert.equal(light, heard[0] === 'listening', 'the screen stays on while listening');
-assert.equal(heard.at(-1), 'stopped', 'dictation always ends');
-step('dictation starts and stops');
+await wait(9000);
+assert.equal(awake(), true, 'still listening after nine seconds of silence, and the screen stays on');
+page = await connect('.mic.on');
+await tap(page, 'Stop dictating');
+await page.getByRole('button', { name: 'Dictate' }).waitFor();
+await disconnect();
+await wait(1500);
+assert.equal(awake(), false, 'the screen may go dark after dictating');
+page = await connect('.mic');
+console.log('    dictation:', speech, await page.locator('.listening').textContent());
+await tap(page, 'Done');
+step('dictation goes on through silence, keeps the screen on, and stops when asked');
 
 assert.match(
   (await plugin(page, 'DriveAuth', 'authorize', { email: null, interactive: false })).code,
