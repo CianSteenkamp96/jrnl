@@ -174,6 +174,27 @@ test('the phone decides when holding is long enough', async ({ phone, page }) =>
   }
 });
 
+test('only what is being written can be selected, so that holding never selects a title', async ({
+  phone,
+  page,
+}) => {
+  const selectAll = async () => {
+    await page.keyboard.press('Control+a');
+    return page.evaluate(() => `${getSelection()}`.trim());
+  };
+  await phone.newChapter('Garden');
+  await phone.write('Dug.');
+  expect(await selectAll()).toBe('');
+  await phone.hold(/Dug\./);
+  expect(await selectAll()).toBe('');
+  await phone.tap('Cancel');
+  await phone.tap(/Dug\./);
+  expect(await selectAll()).toBe('Dug.');
+  await phone.tap('Done');
+  await phone.tap('Back');
+  expect(await selectAll()).toBe('');
+});
+
 test('search finds words in all chapters and opens the entry', async ({ phone, page }) => {
   await phone.newChapter('House');
   await phone.write('Found the kettle.');

@@ -22,6 +22,19 @@ const flags = () => {
   assert.ok(found, 'the window of JRNL is there');
   return found;
 };
+/** A real touch. Not on Android's message that another app is slow: that app is stopped, and we try again. */
+const touch = async (command) => {
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    shell(command);
+    await wait(800);
+    const slow = /Application Not Responding: ([\w.]+)/.exec(shell('dumpsys window windows'))?.[1];
+    if (!slow) return;
+    assert.notEqual(slow, APP);
+    console.log(`    ${slow} is slow`);
+    shell(`am force-stop ${slow}`);
+    await wait(1500);
+  }
+};
 const step = (text) => console.log(`ok  ${text}`);
 
 shell('settings put global hide_error_dialogs 1'); // about other apps that are slow on an emulator
@@ -82,19 +95,29 @@ const hold = async (what, title) => {
     .locator(what)
     .first()
     .evaluate((el) => {
+      window.seen = [];
+      for (const name of [
+        'pointerdown',
+        'pointercancel',
+        'pointerup',
+        'contextmenu',
+        'selectionchange',
+        'click',
+      ])
+        document.addEventListener(name, (e) => window.seen.push(`${name} ${Math.round(e.timeStamp)}`), true);
       const box = el.getBoundingClientRect();
       return { x: (box.left + 60) * devicePixelRatio, y: (box.top + 20) * devicePixelRatio };
     });
   const at = `${Math.round(x)} ${Math.round(y)}`;
-  shell(`input swipe ${at} ${at} 2500`);
-  await wait(800);
+  await touch(`input swipe ${at} ${at} 2500`);
   shot(`4-hold-${what.slice(1)}`);
-  await page.getByRole('dialog', { name: title }).waitFor(); // also: lifting the finger did not close it
+  console.log(`    holding ${what}:`, (await page.evaluate(() => window.seen)).join(', '));
   const selected = await page.evaluate(() => {
     const field = document.querySelector('.sheet input.field');
     return `${getSelection()}${field ? field.value.slice(field.selectionStart, field.selectionEnd) : ''}`;
   });
   assert.equal(selected, '', 'holding selects no text');
+  await page.getByRole('dialog', { name: title }).waitFor(); // also: lifting the finger did not close it
   shell('input keyevent KEYCODE_BACK'); // closes the sheet
   await page.getByRole('dialog').waitFor({ state: 'detached' });
 };
@@ -121,8 +144,8 @@ const low = await text.evaluate((el) => {
   return { x: (box.left + 60) * devicePixelRatio, y: (box.bottom - 24) * devicePixelRatio };
 });
 await wait(500);
-shell(`input tap ${Math.round(low.x)} ${Math.round(low.y)}`);
-await wait(2500);
+await touch(`input tap ${Math.round(low.x)} ${Math.round(low.y)}`);
+await wait(1700);
 shot('5-keyboard');
 assert.match(shell('dumpsys input_method'), /mInputShown=true/, 'the keyboard is there');
 const cursor = await text.evaluate((el) => {
