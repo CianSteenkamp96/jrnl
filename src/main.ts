@@ -86,8 +86,8 @@ async function start(root: HTMLElement) {
       }),
     );
   if (lock.locked) showLock();
-  const forgetLocks = () => void lock.forget((id) => store.journal.chapters[id]?.gone === true);
-  forgetLocks();
+  // Only now: while the app runs, words that are still being written may bring a chapter back.
+  void lock.forget((id) => store.journal.chapters[id]?.gone === true);
 
   // ---------- backing up, a moment after the last change
   let syncTimer = 0;
@@ -96,7 +96,6 @@ async function start(root: HTMLElement) {
     if (account.email && navigator.onLine) void sync.run();
   };
   store.subscribe(() => {
-    forgetLocks();
     ui.refresh();
     if (store.journal === store.base) return;
     clearTimeout(syncTimer);
@@ -122,11 +121,11 @@ async function start(root: HTMLElement) {
   native?.onPause(ui.pause);
   const active = (here: boolean) => {
     if (!here) {
-      lock.left(); // first, so that nothing can get in its way
+      if (lock.left()) ui.timeUp(); // first, so that nothing can get in its way
       ui.pause();
       ui.background();
       void storage.flush();
-    } else lock.returned();
+    } else if (lock.returned()) ui.timeUp();
     if (lock.locked) return showLock();
     ui.closeUp();
     if (!here) return;

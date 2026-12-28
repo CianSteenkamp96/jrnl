@@ -112,6 +112,65 @@ describe('folders on two devices', () => {
   });
 });
 
+describe('saving what somebody changed, while the journal changed underneath', () => {
+  const running = () => j.chapterById(start(), 'running') as j.Chapter;
+  const free = () => j.folderById(start(), 'f') as j.Folder;
+
+  test('only what they touched in a chapter is changed', () => {
+    let doc = j.addFolder(start(), { id: 'g', title: 'Sport' }, 3000);
+    doc = j.editChapter(doc, 'running', { title: 'Running diary', folderId: 'g' }, 3000);
+    doc = j.changeChapter(doc, running(), { title: 'Running', color: 'red', folderId: 'f' }, 4000);
+    expect(j.chapterById(doc, 'running')).toMatchObject({
+      title: 'Running diary',
+      color: 'red',
+      folderId: 'g',
+    });
+  });
+
+  test('a chapter that was deleted meanwhile comes back with the change, and stays away without one', () => {
+    const doc = j.deleteChapter(start(), 'running', 3000);
+    const { title, color } = running();
+    expect(j.changeChapter(doc, running(), { title, color, folderId: 'f' }, 4000)).toBe(doc);
+    const back = j.changeChapter(doc, running(), { title: 'Running in spring', color, folderId: 'f' }, 4000);
+    expect(titles(back, 'f')).toContain('Running in spring');
+  });
+
+  test('chapters that came into a folder meanwhile stay in it', () => {
+    let doc = j.editChapter(start(), 'work', { folderId: 'f' }, 3000);
+    doc = j.changeFolder(doc, free(), { title: 'Hobbies', put: [], take: ['garden'] }, 4000);
+    expect(j.folderById(doc, 'f')?.title).toBe('Hobbies');
+    expect(titles(doc, 'f').sort()).toEqual(['Running', 'Work']);
+  });
+
+  test('a name from elsewhere stays when only the chapters were changed', () => {
+    let doc = j.renameFolder(start(), 'f', 'Hobbies', 3000);
+    doc = j.changeFolder(doc, free(), { title: 'Free time', put: ['work'], take: [] }, 4000);
+    expect([j.folderById(doc, 'f')?.title, titles(doc, 'f').length]).toEqual(['Hobbies', 3]);
+  });
+
+  test('a folder that was removed meanwhile comes back with the change, and stays away without one', () => {
+    const doc = j.removeFolder(start(), 'f', 3000);
+    expect(j.changeFolder(doc, free(), { title: 'Free time', put: [], take: [] }, 4000)).toBe(doc);
+    const back = j.changeFolder(doc, free(), { title: 'Hobbies', put: ['work'], take: [] }, 4000);
+    expect(j.folderById(back, 'f')?.title).toBe('Hobbies');
+    expect(titles(back, 'f')).toHaveLength(3);
+  });
+
+  test('undoing a removal does not undo a name from elsewhere', () => {
+    const doc = j.renameFolder(start(), 'f', 'Hobbies', 3000);
+    expect(j.restoreFolder(doc, free(), 4000)).toBe(doc);
+  });
+});
+
+test('a device from before folders that renames a chapter leaves it in its folder', () => {
+  const b = j.editChapter(start(), 'work', { color: 'red' }, 2500);
+  const here = j.editChapter(b, 'work', { folderId: 'f' }, 3000);
+  const there = old(j.editChapter(b, 'work', { title: 'Office' }, 4000));
+  expect(titles(both(b, here, there), 'f')).toContain('Office');
+  expect(titles(both(here, here, there), 'f')).toContain('Office');
+  expect(titles(both(null, here, there), 'f')).toContain('Office');
+});
+
 describe('folders in a backup', () => {
   test('read back as they were', () => expect(readBackup(writeBackup(start()))).toEqual(start()));
   test('are not needed', () => {

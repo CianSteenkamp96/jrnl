@@ -63,6 +63,8 @@ export class Ui {
   private toastTimer = 0;
   private toastTime = 0;
   private hideTimer = 0;
+  /** The password was needed to get the sheet that is there now. */
+  sheetIsPrivate = false;
 
   constructor(
     root: HTMLElement,
@@ -130,10 +132,15 @@ export class Ui {
     this.away();
     this.draw();
   }
-  /** Time has passed: ask for the password when this screen is about a chapter that is closed by now. */
+  isAbout = (chapterId: string) => !this.covered && this.place.make.chapterId?.() === chapterId;
+  /** Ask for the password when this screen is about a chapter that is closed by now. */
   closeUp() {
     const id = this.place.make.chapterId?.();
     if (id && this.services.lock.isClosed(id)) this.redraw();
+  }
+  /** The person was away for long. What the password opened before has to go. */
+  timeUp() {
+    if (this.sheetIsPrivate) this.closeSheet();
   }
   /** Keep the app out of the list of recent apps while there is something in it to hide. */
   private hide() {
@@ -171,6 +178,7 @@ export class Ui {
   // ---------- on top of the screen
 
   sheet(title: string, ...content: Parameters<typeof h>[2][]) {
+    this.sheetIsPrivate = false;
     this.shade.replaceChildren(
       h(
         'div',

@@ -214,4 +214,34 @@ describe('a lock on a chapter', () => {
     await wrong;
     expect((await open()).isLocked('b')).toBe(true);
   });
+
+  test('tells when the time is up', async () => {
+    const lock = await start();
+    expect(lock.left()).toBe(false);
+    clock.tick(60_000);
+    expect(lock.returned()).toBe(true);
+    await lock.set({ afterMs: 0 });
+    expect(lock.left()).toBe(true);
+    await lock.turnOff(a);
+    expect([lock.left(), lock.returned()]).toEqual([false, false]);
+  });
+});
+
+test('two checks at the same time do not take away the wait after five wrong passwords', async () => {
+  const lock = await open();
+  await lock.turnOn('app', 'geheim');
+  for (let i = 0; i < 4; i++) await lock.prove('x');
+  const both = await Promise.all([lock.prove('x'), lock.prove('x')]);
+  expect(both.map((r) => r.ok || r.waitMs)).toEqual([30_000, 30_000]);
+  expect(await lock.prove('geheim')).toEqual({ ok: false, waitMs: 30_000 });
+});
+
+test('a password that could not be saved does not count', async () => {
+  const lock = await open();
+  storage.fail = true;
+  await expect(lock.turnOn({ chapter: 'a' }, 'first')).rejects.toThrow();
+  expect([lock.hasPassword, lock.isLocked('a')]).toEqual([false, false]);
+  storage.fail = false;
+  await lock.turnOn({ chapter: 'a' }, 'second');
+  expect(await (await open()).prove('second')).toEqual({ ok: true });
 });

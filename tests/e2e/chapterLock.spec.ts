@@ -233,3 +233,107 @@ test('a sync does not disturb who is typing the password', async ({ phone, page 
   await page.waitForTimeout(200);
   await expect(phone.field('Password')).toHaveValue('gehe');
 });
+
+for (const how of ['turning on the app password', 'both locks on'])
+  test(`${how} does not open a way around a locked chapter`, async ({ phone, page }) => {
+    await start(phone);
+    await phone.tap('Settings');
+    const app = page.getByRole('switch', { name: /App password/ });
+    await app.click();
+    await expect(app).toBeChecked();
+    if (how === 'both locks on') {
+      await phone.restart();
+      await unlock(phone);
+      await phone.tap('Settings');
+    }
+    for (const way of [/^Export/, /^Sign in with Google/]) {
+      await phone.tap(way);
+      await expect(phone.field('Password')).toBeVisible();
+      await phone.tap('Cancel');
+    }
+    await page.getByRole('switch', { name: /Fingerprint/ }).click();
+    await expect(phone.field('Password')).toBeVisible();
+    await phone.tap('Cancel');
+    await expect(page.getByRole('switch', { name: /Fingerprint/ })).not.toBeChecked();
+    await phone.field('Lock after').selectOption('After five minutes away');
+    await expect(phone.field('Password')).toBeVisible();
+    await phone.tap('Cancel');
+    await expect(phone.field('Lock after')).toHaveValue('60000');
+    expect(await phone.calls('DriveAuth.authorize')).toHaveLength(0);
+  });
+
+test('options that were opened with the password close after a while away', async ({ phone }) => {
+  await start(phone);
+  await phone.hold(/^Private/);
+  await phone.field('Password').fill(PASSWORD);
+  await phone.tap('Continue');
+  await phone.away(30_000);
+  await expect(phone.field('Title')).toBeVisible();
+  await phone.away(61_000);
+  await expect(phone.field('Title')).toHaveCount(0);
+  await phone.tap('New chapter'); // this needed no password, so it stays
+  await phone.field('Title').fill('Half a name');
+  await phone.away(61_000);
+  await expect(phone.field('Title')).toHaveValue('Half a name');
+});
+
+test('a password that turns out right after leaving does not disturb what came next', async ({ phone }) => {
+  await start(phone);
+  await phone.tap(/^Private/);
+  await phone.android(() => {
+    const real = crypto.subtle.deriveBits.bind(crypto.subtle);
+    const slow = async (...args: Parameters<typeof real>) => {
+      const bits = await real(...args);
+      await new Promise<void>((done) => window.addEventListener('go', () => done(), { once: true }));
+      return bits;
+    };
+    crypto.subtle.deriveBits = slow as typeof real;
+  });
+  await unlock(phone);
+  await phone.tap('Back');
+  await phone.tap('New chapter');
+  await phone.field('Title').fill('Next');
+  await phone.android(() => window.dispatchEvent(new Event('go')));
+  await phone.page.waitForTimeout(200);
+  await expect(phone.field('Title')).toHaveValue('Next');
+});
+
+test('words written while another device emptied the chapter come back behind the lock', async ({
+  phone,
+  page,
+}) => {
+  const files = await fakeDrive(page);
+  await phone.android(() => {
+    window.android.answers['DriveAuth.authorize'] = () => ({ token: 't' });
+  });
+  await phone.tap('Settings');
+  await phone.tap(/^Sign in with Google/);
+  await expect(page.getByText(/Backed up/)).toBeVisible();
+  await phone.tap('Back');
+  await start(phone);
+  await phone.emit('App', 'appStateChange', { isActive: true });
+  const data = () => [...files.values()].find((f) => f.name === 'jrnl-data.json') as { body: string };
+  await expect.poll(() => data().body).toContain('Secret words');
+  await phone.tap(/^Private/);
+  await unlock(phone);
+  await phone.tap(/Secret words/);
+
+  const there = JSON.parse(data().body);
+  const later = Date.parse('2026-12-26T12:00:00Z');
+  const [id] = Object.entries<{ title: string }>(there.journal.chapters).find(
+    ([, c]) => c.title === 'Private',
+  ) as [string, unknown];
+  Object.assign(there.journal.chapters[id], { title: '', gone: true, deletedAt: later, updatedAt: later });
+  for (const e of Object.values<{ chapterId: string }>(there.journal.entries))
+    if (e.chapterId === id) Object.assign(e, { text: '', gone: true, updatedAt: later });
+  data().body = JSON.stringify(there);
+  await phone.emit('App', 'appStateChange', { isActive: true });
+  await page.waitForTimeout(400);
+  await phone.field('Entry').pressSequentially(' and more');
+  await phone.tap('Done');
+  await phone.tap('Back');
+  await phone.tap(/^Private/);
+  await expect(phone.field('Password')).toBeVisible();
+  await unlock(phone);
+  await expect(phone.button(/and more/)).toBeVisible();
+});

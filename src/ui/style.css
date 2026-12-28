@@ -627,6 +627,7 @@ input[type="checkbox"] {
   width: 100%;
   max-height: 90%;
   overflow-y: auto;
+  scroll-padding-bottom: calc(80px + var(--bottom)); /* where .stay is */
   padding: 22px 20px calc(20px + var(--bottom));
   border-radius: 24px 24px 0 0;
   background: var(--page);

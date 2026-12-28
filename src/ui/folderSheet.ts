@@ -1,11 +1,11 @@
 import {
   addFolder,
+  changeFolder,
   chapters,
   type Folder,
   fillFolder,
   folderOf,
   removeFolder,
-  renameFolder,
   restoreFolder,
 } from '../domain/journal';
 import { button, h } from './dom';
@@ -44,19 +44,21 @@ export function folderSheet(ui: Ui, folder: Folder | null, { done, leave }: Opti
       h('span', {}, c.title, elsewhere && h('small', {}, elsewhere)),
       box,
     );
-    return { box, row };
+    return { box, row, was: box.checked };
   });
   const save = (e: Event) => {
     e.preventDefault();
     if (!name.value.trim()) return name.focus();
     const id = folder?.id ?? ui.newId();
-    const chosen = boxes.filter(({ box }) => box.checked).map(({ box }) => box.value);
+    const changed = boxes.filter(({ box, was }) => box.checked !== was).map(({ box }) => box);
+    const put = changed.filter((box) => box.checked).map((box) => box.value);
+    const take = changed.filter((box) => !box.checked).map((box) => box.value);
     ui.closeSheet();
     void store.change((doc, now) => {
-      const ready = folder
-        ? renameFolder(doc, id, name.value, now)
-        : addFolder(doc, { id, title: name.value }, now);
-      return fillFolder(ready, id, chosen, now);
+      const title = name.value;
+      return folder
+        ? changeFolder(doc, folder, { title, put, take }, now)
+        : fillFolder(addFolder(doc, { id, title }, now), id, put, now);
     });
     done?.(id);
   };

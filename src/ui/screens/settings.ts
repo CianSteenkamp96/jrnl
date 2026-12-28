@@ -124,7 +124,13 @@ function lockPart(ui: Ui) {
     'select',
     {
       'aria-label': 'Lock after',
-      on: { change: () => void lock.set({ afterMs: Number(after.value) }) },
+      on: {
+        change: () => {
+          const afterMs = Number(after.value);
+          after.value = String(lock.afterMs);
+          guarded(ui, 'Lock after', () => void lock.set({ afterMs }).then(ui.refresh));
+        },
+      },
     },
     [
       ['0', 'At once'],

@@ -4,7 +4,7 @@ import {
   type Chapter,
   COLORS,
   type Color,
-  editChapter,
+  changeChapter,
   folderOf,
   folders,
 } from '../domain/journal';
@@ -29,6 +29,7 @@ interface Options {
 export function chapterSheet(ui: Ui, chapter: Chapter | null, { folderId, done, leave }: Options = {}) {
   const { store, lock } = ui.services;
   const { journal } = store;
+  const shown = chapter && { ...chapter, folderId: folderOf(journal, chapter)?.id ?? null };
   let color: Color = chapter?.color ?? nextColor(ui);
   const title = h('input', {
     class: 'field',
@@ -61,7 +62,7 @@ export function chapterSheet(ui: Ui, chapter: Chapter | null, { folderId, done, 
     folders(journal).map((f) => h('option', { value: f.id }, f.title)),
     h('option', { value: NEW }, 'New folder…'),
   );
-  folder.value = (chapter ? folderOf(journal, chapter)?.id : folderId) ?? '';
+  folder.value = (shown ? shown.folderId : folderId) ?? '';
 
   const wasLocked = chapter !== null && lock.isLocked(chapter.id);
   let locked = wasLocked;
@@ -81,7 +82,7 @@ export function chapterSheet(ui: Ui, chapter: Chapter | null, { folderId, done, 
     ui.closeSheet();
     void store.change((doc, now) => {
       const ready = making && inFolder ? addFolder(doc, { id: inFolder, title: newFolder.value }, now) : doc;
-      return chapter ? editChapter(ready, id, about, now) : addChapter(ready, { id, ...about }, now);
+      return shown ? changeChapter(ready, shown, about, now) : addChapter(ready, { id, ...about }, now);
     });
     done?.(id);
     if (locked && !wasLocked) void turnOnLock(ui, { chapter: id });
@@ -115,7 +116,7 @@ export function chapterSheet(ui: Ui, chapter: Chapter | null, { folderId, done, 
       h('div', {}, h('label', { class: 'row' }, h('span', {}, 'Folder'), folder), newFolder, lockSwitch),
       h(
         'div',
-        { class: 'ends' },
+        { class: 'ends stay' },
         chapter ? button('Delete chapter', remove) : button('Cancel', () => ui.closeSheet()),
         h('button', { class: 'go' }, chapter ? 'Save' : 'Create'),
       ),

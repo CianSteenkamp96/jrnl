@@ -212,6 +212,25 @@ export function reopenChapter(doc: Journal, known: Chapter, now: number): Journa
   });
 }
 
+/**
+ * Save what somebody changed in the options of a chapter. `shown` is the chapter as they saw it: what they left as it
+ * was is not a change, because another device may have changed it meanwhile. A change is stronger than a deletion.
+ */
+export function changeChapter(
+  doc: Journal,
+  shown: Chapter,
+  to: { title: string; color: Color; folderId: string | null },
+  now: number,
+): Journal {
+  const change = {
+    ...(cleanTitle(to.title) !== shown.title ? { title: to.title } : {}),
+    ...(to.color !== shown.color ? { color: to.color } : {}),
+    ...(to.folderId !== (shown.folderId ?? null) ? { folderId: to.folderId } : {}),
+  };
+  if (!Object.keys(change).length) return doc;
+  return editChapter(reopenChapter(doc, shown, now), shown.id, change, now);
+}
+
 // ---------- folders
 
 const putFolder = (doc: Journal, folder: Folder): Journal => ({
@@ -247,7 +266,24 @@ export function removeFolder(doc: Journal, id: string, now: number): Journal {
 }
 
 export const restoreFolder = (doc: Journal, folder: Folder, now: number): Journal =>
-  putFolder(doc, { ...folder, updatedAt: stamp(now, doc.folders[folder.id]) });
+  folderById(doc, folder.id)
+    ? doc
+    : putFolder(doc, { ...folder, updatedAt: stamp(now, doc.folders[folder.id]) });
+
+/** Save what somebody changed in the options of a folder: the same rules as for changeChapter(). */
+export function changeFolder(
+  doc: Journal,
+  shown: Folder,
+  to: { title: string; put: string[]; take: string[] },
+  now: number,
+): Journal {
+  const renamed = cleanTitle(to.title) !== shown.title;
+  if (!renamed && !to.put.length && !to.take.length) return doc;
+  const there = restoreFolder(doc, shown, now);
+  const named = renamed ? renameFolder(there, shown.id, to.title, now) : there;
+  const inside = chaptersIn(named, shown.id).map((c) => c.id);
+  return fillFolder(named, shown.id, [...inside.filter((id) => !to.take.includes(id)), ...to.put], now);
+}
 
 // ---------- entries
 

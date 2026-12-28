@@ -127,8 +127,23 @@ function reviveContents(merged: Journal, one: Journal, two: Journal): Journal {
   return { ...merged, entries: back((doc) => doc.entries), bin: back((doc) => doc.bin) };
 }
 
+/**
+ * A version from before folders renames a chapter without knowing that it is in a folder. A chapter that ever was in
+ * one keeps saying where it is, so when only one side says it, the other did not know.
+ */
+const placed = (doc: Journal, other: Journal): Journal => ({
+  ...doc,
+  chapters: Object.fromEntries(
+    Object.entries(doc.chapters).map(([id, c]) => {
+      const folderId = other.chapters[id]?.folderId;
+      return [id, c.folderId === undefined && folderId !== undefined ? { ...c, folderId } : c];
+    }),
+  ),
+});
+
 export function merge(base: Journal | null, one: Journal, two: Journal): Journal {
-  const [b, local, remote] = [complete(base ?? emptyJournal()), complete(one), complete(two)];
+  const b = complete(base ?? emptyJournal());
+  const [local, remote] = [placed(complete(one), two), placed(complete(two), one)];
   const inBin = (e: Entry) =>
     [local, remote].some((doc) =>
       Object.values(doc.bin).some(

@@ -57,6 +57,7 @@ export function afterProof(ui: Ui, title: string, action: string, run: () => voi
     if (!password.isConnected) return; // cancelled in the meantime
     ui.closeSheet();
     run();
+    ui.sheetIsPrivate = true; // if there is one now
   });
   ui.sheet(
     title,
@@ -78,12 +79,12 @@ export function afterProof(ui: Ui, title: string, action: string, run: () => voi
 }
 
 /**
- * Do something that would show or give away what is in locked chapters. With a lock on the app, whoever gets here
- * has proved who they are; with a lock on chapters only, they have not.
+ * Do something that would show or give away what is in locked chapters. Also with a lock on the app: a locked
+ * chapter is there for when somebody else holds the app while it is open.
  */
 export function guarded(ui: Ui, title: string, run: () => void) {
   const { lock } = ui.services;
-  if (!lock.hasPassword || lock.isOn) return run();
+  if (!lock.locksChapters) return run();
   afterProof(ui, title, 'Continue', run);
 }
 

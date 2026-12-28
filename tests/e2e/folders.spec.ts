@@ -1,4 +1,4 @@
-import { expect, type Phone, test } from './phone';
+import { expect, fakeDrive, type Phone, test } from './phone';
 
 /** Garden and Running, on the first screen. */
 async function two(phone: Phone) {
@@ -84,4 +84,50 @@ test('a folder can be renamed, and removed without its chapters', async ({ phone
   await expect(phone.button(/^Hobbies.*2 chapters/)).toBeVisible();
   await phone.hold(/^Hobbies/);
   await expect(phone.field('Name')).toHaveValue('Hobbies');
+});
+
+test('a sync while the options are open takes nothing away from what is typed', async ({ phone, page }) => {
+  const files = await fakeDrive(page);
+  await phone.android(() => {
+    window.android.answers['DriveAuth.authorize'] = () => ({ token: 't' });
+  });
+  await two(phone);
+  await phone.tap('Settings');
+  await phone.tap(/^Sign in with Google/);
+  await expect(page.getByText(/Backed up/)).toBeVisible();
+  await phone.tap('Back');
+  await phone.hold(/^Running/);
+  await phone.field('Title').fill('Running in spring');
+  await phone.field('Folder').selectOption('New folder…');
+  await phone.field('Name of the folder').fill('Sport');
+
+  const data = [...files.values()].find((f) => f.name === 'jrnl-data.json') as { body: string };
+  const there = JSON.parse(data.body);
+  for (const c of Object.values<{ title: string }>(there.journal.chapters))
+    if (c.title === 'Running')
+      Object.assign(c, {
+        deletedAt: Date.parse('2026-12-26T12:00Z'),
+        updatedAt: Date.parse('2026-12-26T12:00Z'),
+      });
+  data.body = JSON.stringify(there);
+  await phone.android(() => window.dispatchEvent(new Event('online')));
+  await expect(page.locator('.chapter')).toHaveCount(1); // the deletion came in, behind the sheet
+  await phone.tap('Save');
+  await phone.tap(/^Sport.*1 chapter/);
+  await expect(phone.button(/^Running in spring/)).toBeVisible();
+});
+
+test('on a small screen with the keyboard open, the buttons and the field in use are in sight', async ({
+  phone,
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 320 });
+  await phone.tap('New chapter');
+  await expect(phone.button('Create')).toBeInViewport({ ratio: 1 });
+  await phone.field('Title').fill('Garden');
+  await phone.field('Folder').selectOption('New folder…');
+  const name = phone.field('Name of the folder');
+  await expect(name).toBeFocused();
+  await name.click({ trial: true }); // nothing lies over it
+  await expect(name).toBeInViewport({ ratio: 1 });
 });

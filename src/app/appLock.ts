@@ -82,6 +82,9 @@ export class AppLock {
   private get chapters() {
     return this.saved?.chapters ?? [];
   }
+  get locksChapters() {
+    return this.chapters.length > 0;
+  }
   /** Is there a lock on this chapter, open or not? */
   isLocked(chapterId: string) {
     return this.chapters.includes(chapterId);
@@ -103,19 +106,26 @@ export class AppLock {
 
   /** The first lock also sets the password; after that there is only that one. */
   async turnOn(what: Lockable, password?: string): Promise<void> {
-    if (!this.saved) {
-      if (password === undefined) throw new Error('A password is needed.');
-      if ([...password].length < 4) throw new Error('Use at least four characters.');
-      const salt = hex(crypto.getRandomValues(new Uint8Array(16)));
-      const hash = await derive(password, salt, this.iterations);
-      const { iterations, afterMs, fingerprint } = this;
-      const first = { salt, hash, iterations, afterMs, fingerprint, wrong: 0, waitUntil: 0 };
-      this.saved = { ...first, app: false, chapters: [] };
+    if (this.saved) return this.add(what, this.saved);
+    if (password === undefined) throw new Error('A password is needed.');
+    if ([...password].length < 4) throw new Error('Use at least four characters.');
+    const salt = hex(crypto.getRandomValues(new Uint8Array(16)));
+    const hash = await derive(password, salt, this.iterations);
+    const { iterations, afterMs, fingerprint } = this;
+    const first = { salt, hash, iterations, afterMs, fingerprint, wrong: 0, waitUntil: 0 };
+    try {
+      await this.add(what, { ...first, app: false, chapters: [] });
+    } catch (e) {
+      this.saved = null; // or it would lock with a password that somebody thinks was refused
+      this.open.clear();
+      throw e;
     }
-    if (what === 'app') return this.save({ ...this.saved, app: true });
+  }
+  private add(what: Lockable, saved: Saved) {
+    const { app = true, chapters = [] } = saved;
+    if (what === 'app') return this.save({ ...saved, app: true });
     this.open.add(what.chapter);
-    const chapters = [...new Set([...this.chapters, what.chapter])];
-    return this.save({ ...this.saved, app: this.isOn, chapters });
+    return this.save({ ...saved, app, chapters: [...new Set([...chapters, what.chapter])] });
   }
 
   async turnOff(what: Lockable): Promise<void> {
@@ -152,9 +162,11 @@ export class AppLock {
       return { ok: true };
     }
     const wrong = now.wrong + 1;
-    const wait = wrong % TRIES === 0 ? WAIT : 0;
-    await this.save({ ...now, wrong, waitUntil: wait ? this.clock.now() + wait : 0 });
-    return { ok: false, waitMs: wait };
+    const time = this.clock.now();
+    // Another try at the same moment may have started the wait already.
+    const waitUntil = wrong % TRIES === 0 ? time + WAIT : now.waitUntil;
+    await this.save({ ...now, wrong, waitUntil });
+    return { ok: false, waitMs: Math.max(0, waitUntil - time) };
   }
 
   // ---------- opening, for who proved who they are
@@ -182,14 +194,19 @@ export class AppLock {
     else this.keepOpen([]);
   }
 
-  /** The person went to another app or switched the screen off. */
-  left() {
+  /** The person went to another app or switched the screen off. Is it time to lock? */
+  left(): boolean {
     this.leftAt ??= this.clock.now();
-    if (this.afterMs === 0) this.lockNow();
+    return this.timeUp(this.afterMs === 0);
   }
-  returned() {
+  returned(): boolean {
     const away = this.leftAt === null ? 0 : this.clock.now() - this.leftAt;
     this.leftAt = null;
-    if (away < 0 || away >= this.afterMs) this.lockNow();
+    return this.timeUp(away < 0 || away >= this.afterMs);
+  }
+  private timeUp(isUp: boolean) {
+    if (!isUp || !this.saved) return false;
+    this.lockNow();
+    return true;
   }
 }

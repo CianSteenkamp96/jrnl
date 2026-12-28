@@ -42,6 +42,7 @@ export const aboutChapter = (chapterId: () => string | null, make: MakeScreen): 
       const id = chapterId();
       if (!id || !lock.isClosed(id)) return make(ui);
       const open = () => {
+        if (!ui.isAbout(id)) return; // gone elsewhere in the meantime
         lock.openChapter(id);
         ui.redraw();
       };
