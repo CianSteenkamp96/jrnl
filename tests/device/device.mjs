@@ -128,27 +128,25 @@ assert.match(
 );
 shell(`pm grant ${APP} android.permission.RECORD_AUDIO`);
 const awake = () => flags().includes('KEEP_SCREEN_ON');
-assert.ok(!awake(), flags());
-const listening = page.evaluate(async () => {
+await page.evaluate(async () => {
   const { Dictation } = window.Capacitor.Plugins;
-  const seen = [];
-  await Dictation.addListener('state', (e) => seen.push(e.listening ? 'listening' : 'stopped'));
-  await Dictation.addListener('problem', (e) => seen.push(e.code));
-  await Dictation.start({ language: 'en-US', choices: ['en-US'] });
-  await new Promise((done) => setTimeout(done, 6000));
-  seen.push('stop');
-  await Dictation.stop();
-  await new Promise((done) => setTimeout(done, 4000));
-  return seen;
+  window.seen = [];
+  await Dictation.addListener('state', (e) => window.seen.push(e.listening ? 'listening' : 'stopped'));
+  await Dictation.addListener('problem', (e) => window.seen.push(`${e.code} ${e.detail}`));
+  setTimeout(() => Dictation.start({ language: 'en-US', choices: ['en-US'] }), 4000);
+  setTimeout(() => window.seen.push('stop') && Dictation.stop(), 10_000);
 });
-await wait(3000);
+await disconnect(); // the connection of this test also keeps the screen on
+await wait(2000);
+assert.equal(awake(), false, 'the screen may go dark when nobody dictates');
+await wait(4500);
 const light = awake();
-const heard = await listening;
-console.log('    dictation:', speech, heard.join(', '), light ? 'screen stays on' : '');
-if (heard.indexOf('stop') > 0 && !heard.slice(0, heard.indexOf('stop')).includes('stopped')) {
-  assert.equal(light, true, 'the screen stays on while listening');
-}
-assert.equal(awake(), false);
+await wait(8000);
+assert.equal(awake(), false, 'and also after dictating');
+page = await connect('.screen');
+const heard = await page.evaluate(() => window.seen);
+console.log('    dictation:', speech, heard.join(', '), light ? '(screen stays on)' : '');
+assert.equal(light, heard[0] === 'listening', 'the screen stays on while listening');
 assert.equal(heard.at(-1), 'stopped', 'dictation always ends');
 step('dictation starts and stops');
 
