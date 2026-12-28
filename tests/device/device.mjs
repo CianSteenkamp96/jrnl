@@ -22,9 +22,36 @@ const flags = () => {
   assert.ok(found, 'the window of JRNL is there');
   return found;
 };
+/** A real touch. Not on Android's message that another app is slow: that app is stopped, and we try again. */
+const touch = async (command) => {
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    shell(command);
+    await wait(800);
+    const slow = /Application Not Responding: ([\w.]+)/.exec(shell('dumpsys window windows'))?.[1];
+    if (!slow) return;
+    assert.notEqual(slow, APP);
+    console.log(`    ${slow} is slow`);
+    shell(`am force-stop ${slow}`);
+    await wait(1500);
+  }
+};
+/** Where a point of the page is on the screen, which also has Android's own bar above the page. */
+const onScreen = async (page, { x, y }) => {
+  await page.evaluate(() => {
+    window.addEventListener('pointerdown', (e) => (window.probe = e.clientY * devicePixelRatio), {
+      once: true,
+    });
+  });
+  const probe = 200; // in the bar with the title, where a tap does nothing
+  await touch(`input tap 400 ${probe}`);
+  const [ratio, inPage] = await page.evaluate(() => [devicePixelRatio, window.probe]);
+  assert.ok(inPage >= 0, 'the tap reached the page');
+  return `${Math.round(x * ratio)} ${Math.round(y * ratio + probe - inPage)}`;
+};
 const step = (text) => console.log(`ok  ${text}`);
 
 shell('settings put global hide_error_dialogs 1'); // about other apps that are slow on an emulator
+shell('settings put secure long_press_timeout 1000'); // slower than usual, as people can set it
 
 // ---------- Android starts the screen again while it opens, here because of another letter size
 for (const delay of [0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1]) {
@@ -75,9 +102,40 @@ await tap(page, 'Import 2 entries');
 await page.getByRole('heading', { name: 'Holiday' }).waitFor();
 step('a shared note becomes a chapter');
 
+// ---------- pressing and holding, with a real finger
+const hold = async (what, title) => {
+  const point = await page
+    .locator(what)
+    .first()
+    .evaluate((el) => {
+      window.held = [];
+      for (const name of ['pointerdown', 'contextmenu', 'pointercancel', 'pointerup', 'click'])
+        el.addEventListener(name, () => window.held.push(name));
+      const box = el.getBoundingClientRect();
+      return { x: box.left + 60, y: box.top + 20 };
+    });
+  const at = await onScreen(page, point);
+  await touch(`input swipe ${at} ${at} 2500`);
+  shot(`4-hold-${what.slice(1)}`);
+  const held = await page.evaluate(() => window.held);
+  console.log(`    holding ${what}:`, held.join(', '));
+  assert.ok(held.includes('pointerdown'), 'the finger was on it');
+  const selected = await page.evaluate(() => {
+    const field = document.querySelector('.sheet input.field');
+    return `${getSelection()}${field ? field.value.slice(field.selectionStart, field.selectionEnd) : ''}`;
+  });
+  assert.equal(selected, '', 'holding selects no text');
+  await page.getByRole('dialog', { name: title }).waitFor(); // also: lifting the finger did not close it
+  shell('input keyevent KEYCODE_BACK'); // closes the sheet
+  await page.getByRole('dialog').waitFor({ state: 'detached' });
+};
+await hold('.entry', /2025/);
+await tap(page, 'Back');
+await hold('.chapter', 'Chapter');
+step('holding an entry or a chapter offers to delete it, and selects no text');
+
 // ---------- the keyboard
 shell('settings put secure show_ime_with_hard_keyboard 1');
-await tap(page, 'Back');
 await tap(page, 'New chapter');
 await page.getByLabel('Title', { exact: true }).fill('Long');
 await tap(page, 'Create');
@@ -91,11 +149,11 @@ const low = await text.evaluate((el) => {
   el.blur();
   el.scrollTop = 300;
   const box = el.getBoundingClientRect();
-  return { x: (box.left + 60) * devicePixelRatio, y: (box.bottom - 24) * devicePixelRatio };
+  return { x: box.left + 60, y: box.bottom - 24 };
 });
 await wait(500);
-shell(`input tap ${Math.round(low.x)} ${Math.round(low.y)}`);
-await wait(2500);
+await touch(`input tap ${await onScreen(page, low)}`);
+await wait(1700);
 shot('5-keyboard');
 assert.match(shell('dumpsys input_method'), /mInputShown=true/, 'the keyboard is there');
 const cursor = await text.evaluate((el) => {

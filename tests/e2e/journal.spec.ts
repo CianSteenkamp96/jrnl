@@ -155,32 +155,44 @@ test('holding a chapter on the first screen offers its name, colour and deleting
   await expect(phone.button(/^Garden/)).toBeVisible();
 });
 
-test('lifting the finger after holding does not tap what appeared under it', async ({ phone, page }) => {
+// With a clock of our own the sheet came up first, and then Android's long press selected text in it.
+test('the phone decides when holding is long enough', async ({ phone, page }) => {
   await phone.newChapter('Garden');
-  await phone.tap('Back');
-  const box = await phone.button(/^Garden/).boundingBox();
-  if (!box) throw new Error('The chapter is not on the screen');
-  const touch = await page.context().newCDPSession(page);
-  const touchPoints = [{ x: box.x + 60, y: box.y + 20 }];
-  await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints });
-  await page.clock.fastForward(600); // for Android this was still a tap, as with a long "touch and hold delay"
-  await expect(phone.field('Title')).toBeVisible();
-  await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-  await page.clock.fastForward(600);
-  await expect(phone.field('Title')).toBeVisible();
-  await page.touchscreen.tap(box.x + 60, box.y + 20); // beside the sheet: this one closes it
-  await expect(phone.field('Title')).toHaveCount(0);
+  await phone.write('Dug.');
+  for (const name of [/Dug\./, /^Garden/]) {
+    await phone.button(name).hover();
+    await page.mouse.down();
+    await page.clock.fastForward(5000);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await page.mouse.move(0, 0);
+    await page.mouse.up();
+    await phone.hold(name);
+    await expect(page.getByRole('dialog')).toBeVisible();
+    expect(await page.evaluate(() => `${getSelection()}`)).toBe('');
+    await phone.emit('App', 'backButton'); // closes the sheet
+    if (name.test('Dug.')) await phone.tap('Back');
+  }
 });
 
-test('a finger that moves is scrolling, not holding', async ({ phone, page }) => {
+test('only what is being written can be selected, so that holding never selects a title', async ({
+  phone,
+  page,
+}) => {
+  const selectAll = async () => {
+    await page.keyboard.press('Control+a');
+    return page.evaluate(() => `${getSelection()}`.trim());
+  };
   await phone.newChapter('Garden');
+  await phone.write('Dug.');
+  expect(await selectAll()).toBe('');
+  await phone.hold(/Dug\./);
+  expect(await selectAll()).toBe('');
+  await phone.tap('Cancel');
+  await phone.tap(/Dug\./);
+  expect(await selectAll()).toBe('Dug.');
+  await phone.tap('Done');
   await phone.tap('Back');
-  await phone.button(/^Garden/).hover();
-  await page.mouse.down();
-  await page.mouse.move(200, 300, { steps: 3 });
-  await page.clock.fastForward(600);
-  await expect(page.getByRole('dialog')).toHaveCount(0);
-  await page.mouse.up();
+  expect(await selectAll()).toBe('');
 });
 
 test('search finds words in all chapters and opens the entry', async ({ phone, page }) => {
