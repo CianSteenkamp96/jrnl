@@ -40,10 +40,10 @@ export class Settings {
     this.values = { ...this.values, ...change };
     return this.storage.set('settings', this.values);
   }
-  /** What to tell the speech recogniser: one language, or all of them to choose from. */
+  /** What to tell the speech recogniser: one language, or some to choose from. Android cannot recognise Afrikaans by itself. */
   speech(): { language: string; choices: string[] } {
     const tags = { en: this.values.english, af: 'af-ZA', nl: 'nl-NL' };
     const { language } = this.values;
-    return { language: language === 'auto' ? 'auto' : tags[language], choices: Object.values(tags) };
+    return { language: language === 'auto' ? 'auto' : tags[language], choices: [tags.en, tags.nl] };
   }
 }

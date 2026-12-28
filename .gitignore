@@ -5,9 +5,11 @@ test-results/
 playwright-report/
 shots/
 *.apk
+update/
 
 # never commit keys
 *.p12
+*.pem
 *.jks
 *.keystore
 *.env

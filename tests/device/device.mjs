@@ -1,5 +1,5 @@
 // Drives the installed debug APK on an Android emulator: the parts that a browser cannot show.
-// CI runs it (see .github/workflows/ci.yml). It needs adb, the app installed, and UPDATE_APK.
+// CI runs it (see .github/workflows/ci.yml). It needs adb, the app installed, UPDATE_APK and WEB_UPDATE.
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { APP, adb, connect, disconnect, onePage, open, shell, wait } from './connect.mjs';
@@ -44,9 +44,18 @@ await page.locator('.entry').waitFor();
 step('an entry can be written');
 
 // ---------- text from another app
-shell(`am start -W -n ${APP}/.MainActivity -a android.intent.action.SEND -t text/plain --es android.intent.extra.SUBJECT 'Holiday' --es android.intent.extra.TEXT '2025/01/12 Landed late.
+// ColorNote starts what it shares with inside its own window. JRNL must still come up in its own, and only once.
+const task = () =>
+  /topResumedActivity=ActivityRecord\{\S+ \S+ (\S+) t(\d+)/
+    .exec(shell('dumpsys activity activities'))
+    ?.slice(1);
+const [, ours] = task();
+shell(`am start -W -n ${APP}/.OtherApp --es android.intent.extra.SUBJECT 'Holiday' --es android.intent.extra.TEXT '2025/01/12 Landed late.
 20250113
 Walked the old town.'`);
+await wait(2500);
+assert.deepEqual(task(), [`${APP}/.MainActivity`, ours], 'JRNL itself comes to the front');
+await onePage();
 await page.getByRole('heading', { name: 'Import' }).waitFor();
 assert.equal(await page.getByLabel('Chapter title', { exact: true }).inputValue(), 'Holiday');
 assert.equal(await page.locator('.block').count(), 2);
@@ -55,6 +64,49 @@ shot('3-import');
 await tap(page, 'Import 2 entries');
 await page.getByRole('heading', { name: 'Holiday' }).waitFor();
 step('a shared note becomes a chapter');
+
+// ---------- the keyboard
+shell('settings put secure show_ime_with_hard_keyboard 1');
+await tap(page, 'Back');
+await tap(page, 'New chapter');
+await page.getByLabel('Title', { exact: true }).fill('Long');
+await tap(page, 'Create');
+await tap(page, 'Write today');
+const text = page.getByLabel('Entry', { exact: true });
+await text.fill(Array.from({ length: 80 }, (_, i) => `line ${i}`).join('\n'));
+shell('input keyevent KEYCODE_BACK'); // away with the keyboard, not with the entry
+await wait(1500);
+if (!(await text.isVisible())) await page.getByText('line 79').click();
+const low = await text.evaluate((el) => {
+  el.blur();
+  el.scrollTop = 300;
+  const box = el.getBoundingClientRect();
+  return { x: (box.left + 60) * devicePixelRatio, y: (box.bottom - 24) * devicePixelRatio };
+});
+await wait(500);
+shell(`input tap ${Math.round(low.x)} ${Math.round(low.y)}`);
+await wait(2500);
+shot('5-keyboard');
+assert.match(shell('dumpsys input_method'), /mInputShown=true/, 'the keyboard is there');
+const cursor = await text.evaluate((el) => {
+  const row = el.value.slice(0, el.selectionStart).split('\n').length - 1;
+  const box = el.getBoundingClientRect();
+  const y = box.top + 6 + (row + 0.5) * Number.parseFloat(getComputedStyle(el).lineHeight) - el.scrollTop;
+  return {
+    row,
+    y,
+    top: box.top,
+    bottom: box.bottom,
+    seen: visualViewport.height,
+    inner: innerHeight,
+    screen: screen.height,
+  };
+});
+console.log('    cursor:', JSON.stringify(cursor));
+assert.ok(cursor.y > cursor.top && cursor.y < cursor.bottom && cursor.bottom < cursor.seen + 1);
+assert.ok(cursor.seen < cursor.screen * 0.8, 'the page knows about the keyboard');
+await tap(page, 'Done');
+step('the keyboard does not cover the cursor');
 
 // ---------- the Android side answers
 const speech = await plugin(page, 'Dictation', 'info');
@@ -65,18 +117,28 @@ assert.match(
   /^(ready|download|busy|no)$/,
 );
 shell(`pm grant ${APP} android.permission.RECORD_AUDIO`);
-const heard = await page.evaluate(async () => {
+const awake = () => shell('dumpsys window windows').includes('KEEP_SCREEN_ON');
+assert.equal(awake(), false);
+const listening = page.evaluate(async () => {
   const { Dictation } = window.Capacitor.Plugins;
   const seen = [];
   await Dictation.addListener('state', (e) => seen.push(e.listening ? 'listening' : 'stopped'));
   await Dictation.addListener('problem', (e) => seen.push(e.code));
   await Dictation.start({ language: 'en-US', choices: ['en-US'] });
   await new Promise((done) => setTimeout(done, 6000));
+  seen.push('stop');
   await Dictation.stop();
   await new Promise((done) => setTimeout(done, 4000));
   return seen;
 });
-console.log('    dictation:', speech, heard.join(', '));
+await wait(3000);
+const light = awake();
+const heard = await listening;
+console.log('    dictation:', speech, heard.join(', '), light ? 'screen stays on' : '');
+if (heard.indexOf('stop') > 0 && !heard.slice(0, heard.indexOf('stop')).includes('stopped')) {
+  assert.equal(light, true, 'the screen stays on while listening');
+}
+assert.equal(awake(), false);
 assert.equal(heard.at(-1), 'stopped', 'dictation always ends');
 step('dictation starts and stops');
 
@@ -167,15 +229,56 @@ await page.getByRole('button', { name: /^Garden/ }).waitFor();
 await page.getByRole('button', { name: /^Holiday/ }).waitFor();
 step('the journal and the password survive losing the storage of the web view');
 
+// ---------- newer pages, without Android installing anything
+const pages = process.env.WEB_UPDATE; // a zip made by scripts/web-update.sh, for version 2.0.0
+const files = shell(`run-as ${APP} pwd`);
+const bring = (name, from) => {
+  adb('push', from, `/data/local/tmp/${name}`);
+  shell(`chmod 644 /data/local/tmp/${name}; run-as ${APP} cp /data/local/tmp/${name} ${name}`);
+};
+bring('web.zip', pages);
+bring('web.zip.sig', `${pages}.sig`);
+bring('bad.zip', process.env.UPDATE_APK);
+bring('bad.zip.sig', `${pages}.sig`);
+const bad = { url: `file:${files}/bad.zip`, version: '2.0.0' };
+assert.equal((await plugin(page, 'WebUpdate', 'install', bad)).code, 'DOWNLOAD');
+assert.equal(
+  (await plugin(page, 'WebUpdate', 'install', { ...bad, url: 'https://example.com/web.zip' })).code,
+  'URL',
+);
+assert.equal(
+  await plugin(page, 'WebUpdate', 'install', { url: `file:${files}/web.zip`, version: '2.0.0' }),
+  undefined,
+);
+await plugin(page, 'WebUpdate', 'restart').catch(() => {}); // the page goes away while it answers
+const unlock = async () => {
+  page = await connect('.lock');
+  await page.getByLabel('Password', { exact: true }).fill('geheim');
+  await tap(page, 'Unlock');
+  await page.getByRole('button', { name: /^Holiday/ }).waitFor();
+};
+const shown = async () => {
+  await tap(page, 'Settings');
+  const line = await page.getByText(/^JRNL \d/).textContent();
+  await tap(page, 'Back');
+  return line;
+};
+await unlock();
+assert.equal(await shown(), 'JRNL 2.0.0');
+shell(`am force-stop ${APP}`);
+open();
+await unlock();
+assert.equal(await shown(), 'JRNL 2.0.0', 'also after a start');
+step('newer pages come in without an installation, and the journal is still there');
+
 // ---------- a newer version over this one
 const version = () => shell(`dumpsys package ${APP}`).match(/versionName=(\S+)/)[1];
 const before = version();
 adb('install', '-r', process.env.UPDATE_APK);
 assert.notEqual(version(), before);
 open();
-page = await connect('.lock');
-await page.getByLabel('Password', { exact: true }).fill('geheim');
-await tap(page, 'Unlock');
+await unlock();
+assert.notEqual(await shown(), 'JRNL 2.0.0', 'the newest one counts');
 await page.getByRole('button', { name: /^Holiday/ }).click();
 assert.equal(await page.locator('.entry').count(), 3);
 step(`the journal survives an update from ${before} to ${version()}`);

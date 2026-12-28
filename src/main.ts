@@ -15,6 +15,7 @@ import { ChatGptAccount } from './platform/chatGptAccount';
 import { ChatGptModel } from './platform/chatGptModel';
 import { openStorage } from './platform/idbStorage';
 import { fileStorage, native } from './platform/native';
+import { followKeyboard } from './ui/cursor';
 import { homeScreen } from './ui/screens/home';
 import { importScreen, newImport } from './ui/screens/import';
 import { lockScreen } from './ui/screens/lock';
@@ -38,12 +39,13 @@ async function start(root: HTMLElement) {
     if (state.status === 'idle' && account.email) void settings.set({ lastSync: state.lastSync });
     ui.refresh();
   });
-  const latestTag = async () => {
+  const latest = async () => {
     const res = await fetch(LATEST);
     if (!res.ok) throw new Error(`GitHub gave an error (${res.status}).`);
-    return (await res.json()).tag_name;
+    const { tag_name, assets } = (await res.json()) as { tag_name: string; assets?: { name: string }[] };
+    return { tag: tag_name, assets: (assets ?? []).map(({ name }) => name) };
   };
-  const updates = new Updates(__APP_VERSION__, latestTag, storage, clock);
+  const updates = new Updates(__APP_VERSION__, latest, storage, clock);
   const models = new ChatGptModel(chatGpt, storage);
   const jurno = new JurnoChat(
     models,
@@ -53,9 +55,25 @@ async function start(root: HTMLElement) {
   const dictator = native && new Dictator(native.dictation);
   const ui = new Ui(
     root,
-    { clock, store, settings, lock, sync, account, updates, chatGpt, models, jurno, dictator, native },
+    {
+      clock,
+      storage,
+      store,
+      settings,
+      lock,
+      sync,
+      account,
+      updates,
+      chatGpt,
+      models,
+      jurno,
+      dictator,
+      native,
+    },
     homeScreen,
   );
+
+  followKeyboard(root);
 
   // ---------- the lock
   const showLock = () =>
@@ -118,6 +136,7 @@ async function start(root: HTMLElement) {
     console.error(e.reason);
     ui.toast('Something could not be saved. Is there space left on the phone?');
   });
+  void native?.webUpdate.ready();
   await takeShared();
   backUp();
 }

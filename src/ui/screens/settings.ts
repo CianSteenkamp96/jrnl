@@ -1,4 +1,5 @@
 import { ENGLISH, type English, LANGUAGES, type Language } from '../../app/settings';
+import type { NewVersion } from '../../app/updates';
 import { readBackup, writeBackup } from '../../domain/backupFile';
 import { shortDate, toDate } from '../../domain/dates';
 import { binned } from '../../domain/journal';
@@ -247,20 +248,33 @@ function dictationPart(ui: Ui) {
 }
 
 function updatePart(ui: Ui) {
-  const { updates, native } = ui.services;
+  const { updates, native, storage } = ui.services;
   const line = h('p', { class: 'hint' }, `JRNL ${__APP_VERSION__}`);
   const box = h('div', {}, line);
   if (!native) return box;
-  const offer = (version: string) => {
-    line.textContent = `Version ${version} is ready. The app closes to install it; your journal stays as it is.`;
+  const offer = async ({ version, assets }: NewVersion) => {
+    const files = `${RELEASES}/download/v${version}`;
+    const { native: side } = await native.webUpdate.info();
+    const pages = `web-${side}.zip`;
+    const quick = assets.includes(pages);
+    line.textContent = quick
+      ? `Version ${version} is ready. JRNL starts again with it; your journal stays as it is.`
+      : `Version ${version} is ready. Android has to install this one; your journal stays as it is. On a Samsung phone, turn off Auto Blocker until it is done.`;
     const install = async () => {
       go.disabled = true;
-      const listener = await native.updater.addListener('progress', ({ percent }) => {
+      const from = quick ? native.webUpdate : native.updater;
+      const listener = await from.addListener('progress', ({ percent }) => {
         line.textContent = percent < 100 ? `Downloading… ${percent}%` : 'Installing…';
       });
       try {
-        await native.updater.install({ url: `${RELEASES}/download/v${version}/jrnl.apk` });
-        line.textContent = `Android is installing version ${version}. Open JRNL again afterwards.`;
+        if (quick) {
+          await native.webUpdate.install({ url: `${files}/${pages}`, version });
+          await storage.flush();
+          await native.webUpdate.restart();
+        } else {
+          await native.updater.install({ url: `${files}/jrnl.apk` });
+          line.textContent = `Android is installing version ${version}. Open JRNL again afterwards.`;
+        }
       } catch (e) {
         line.textContent =
           errorCode(e) === 'ALLOW'
@@ -277,14 +291,14 @@ function updatePart(ui: Ui) {
   const look = async () => {
     try {
       const version = await updates.check(true);
-      if (version) offer(version);
+      if (version) await offer(version);
       else ui.toast('You have the newest version.');
     } catch {
       ui.toast('GitHub cannot be reached. Please try again later.');
     }
   };
   box.append(button('Check for updates', look, { class: 'plain' }));
-  void updates.check().then((version) => version && offer(version));
+  void updates.check().then((version) => version && void offer(version));
   return box;
 }
 

@@ -36,7 +36,17 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-            <!-- A note shared from ColorNote or another app. -->
+        </activity>
+
+        <!-- A note shared from ColorNote or another app. On its own, see the class. -->
+        <activity
+            android:name=".ShareActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:label="@string/title_activity_main"
+            android:taskAffinity=""
+            android:theme="@style/AppTheme.Unseen">
+
             <intent-filter android:label="@string/import_note">
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />

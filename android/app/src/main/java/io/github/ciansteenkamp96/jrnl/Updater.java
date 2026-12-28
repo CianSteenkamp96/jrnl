@@ -13,12 +13,7 @@ import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.ActivityCallback;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import java.io.File;
-import java.io.FileOutputStream;
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.OutputStream;
-import java.net.HttpURLConnection;
-import java.net.URL;
 
 /**
  * Downloads a newer version from this app's GitHub releases and opens Android's installer for it. Android itself
@@ -27,13 +22,12 @@ import java.net.URL;
 @CapacitorPlugin(name = "Updater")
 public class Updater extends Plugin {
 
-    private static final String RELEASES = "https://github.com/CianSteenkamp96/jrnl/releases/download/";
     private boolean busy;
 
     /** { url }. Sends "progress" { percent }. Resolves when the installer is open; rejects with ALLOW, URL or DOWNLOAD. */
     @PluginMethod
     public void install(PluginCall call) {
-        if (!call.getString("url", "").startsWith(RELEASES)) call.reject("Not a JRNL release", "URL");
+        if (!Download.allowed(getContext(), call.getString("url", ""))) call.reject("Not a JRNL release", "URL");
         else if (getContext().getPackageManager().canRequestPackageInstalls()) download(call);
         else {
             Uri app = Uri.parse("package:" + getContext().getPackageName());
@@ -57,7 +51,7 @@ public class Updater extends Plugin {
         new Thread(() -> {
             try {
                 File apk = new File(getContext().getCacheDir(), "update.apk");
-                fetch(call.getString("url", ""), apk);
+                Download.fetch(call.getString("url", ""), apk, (percent) -> notifyListeners("progress", new JSObject().put("percent", percent)));
                 PackageInfo info = getContext().getPackageManager().getPackageArchiveInfo(apk.getPath(), 0);
                 if (info == null || !getContext().getPackageName().equals(info.packageName)) throw new IOException("This is not JRNL");
                 Uri uri = FileProvider.getUriForFile(getContext(), getContext().getPackageName() + ".fileprovider", apk);
@@ -74,26 +68,5 @@ public class Updater extends Plugin {
                 }
             }
         }).start();
-    }
-
-    private void fetch(String url, File to) throws IOException {
-        HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
-        connection.setConnectTimeout(20_000);
-        connection.setReadTimeout(30_000);
-        try (InputStream in = connection.getInputStream(); OutputStream out = new FileOutputStream(to)) {
-            long size = connection.getContentLengthLong();
-            long done = 0;
-            int shown = -1;
-            byte[] part = new byte[65536];
-            for (int n; (n = in.read(part)) > 0; ) {
-                out.write(part, 0, n);
-                done += n;
-                int percent = size > 0 ? (int) ((100 * done) / size) : 0;
-                if (percent != shown) notifyListeners("progress", new JSObject().put("percent", shown = percent));
-            }
-            if (size > 0 && done != size) throw new IOException("The download stopped halfway");
-        } finally {
-            connection.disconnect();
-        }
     }
 }

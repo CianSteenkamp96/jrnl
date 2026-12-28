@@ -34,16 +34,19 @@ jobs:
         run: |
           test -n "$KEYSTORE_BASE64" || { echo "::error::The signing key is missing from the repo secrets"; exit 1; }
           echo "$KEYSTORE_BASE64" | base64 -d > "$KEYSTORE_FILE"
-          trap 'rm -f "$KEYSTORE_FILE"' EXIT
+          trap 'rm -f "$KEYSTORE_FILE" "$RUNNER_TEMP/key.pem"' EXIT
           (cd android && ./gradlew :app:assembleRelease --console=plain)
           cp android/app/build/outputs/apk/release/app-release.apk jrnl.apk
           "$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner" verify --print-certs jrnl.apk
+          # The pages alone, for apps that are already installed and have the same Android side.
+          openssl pkcs12 -in "$KEYSTORE_FILE" -passin env:KEYSTORE_PASSWORD -nodes -nocerts | openssl pkey -out "$RUNNER_TEMP/key.pem"
+          scripts/web-update.sh "$(jq -r .version package.json)" "$RUNNER_TEMP/key.pem" update
       # From another branch than main it is a version to try out: the app does not offer it as an update,
       # and its page goes without the QR code, which leads to the newest normal version.
       - run: |
           git fetch -q --unshallow origin main
           kind=(--prerelease)
           if git merge-base --is-ancestor HEAD FETCH_HEAD; then kind=(--latest --notes-file .github/release-notes.md); fi
-          gh release create "$GITHUB_REF_NAME" jrnl.apk --title "JRNL ${GITHUB_REF_NAME#v}" --generate-notes "${kind[@]}"
+          gh release create "$GITHUB_REF_NAME" jrnl.apk update/* --title "JRNL ${GITHUB_REF_NAME#v}" --generate-notes "${kind[@]}"
         env:
           GH_TOKEN: ${{ github.token }}

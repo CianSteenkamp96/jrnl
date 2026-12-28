@@ -20,7 +20,7 @@ export interface DictationPlugin
     words: { text: string; final: boolean };
     /** `online`: the sound goes to Google, because the phone cannot do this language by itself. */
     state: { listening: boolean; online: boolean };
-    problem: { code: 'PERMISSION' | 'OFFLINE' | 'LANGUAGE' | 'BUSY' | 'FAILED' };
+    problem: { code: 'PERMISSION' | 'OFFLINE' | 'LANGUAGE' | 'BUSY' | 'SILENCE' | 'FAILED'; detail?: number };
   }> {
   info(): Promise<{ available: boolean; auto: boolean }>;
   start(options: { language: string; choices: string[] }): Promise<void>;
@@ -52,6 +52,17 @@ export interface SharedTextPlugin extends Listen<{ shared: Record<string, never>
 export interface UpdaterPlugin extends Listen<{ progress: { percent: number } }> {
   install(options: { url: string }): Promise<void>;
 }
+/** WebUpdate.java: newer pages for the app that is installed, without Android installing anything. */
+export interface WebUpdatePlugin extends Listen<{ progress: { percent: number } }> {
+  /** `native` names the Android side of this app. Only pages made for the same one can come in this way. */
+  info(): Promise<{ native: string }>;
+  /** Fetches the pages and checks that they are signed with the key of this app. */
+  install(options: { url: string; version: string }): Promise<void>;
+  /** Go on with the pages that came in. Everything must be saved. */
+  restart(): Promise<void>;
+  /** The app started well. Pages that never say so are left out the next time. */
+  ready(): Promise<void>;
+}
 /** Loopback.java: a page in the browser that hands its answer back to the app, over an address on the phone itself. */
 export interface LoopbackPlugin {
   /** Wait for the browser to come to /auth/callback with this `state`. */
@@ -67,6 +78,7 @@ export interface Native {
   sharedText: SharedTextPlugin;
   updater: UpdaterPlugin;
   loopback: LoopbackPlugin;
+  webUpdate: WebUpdatePlugin;
   /** The app went to the background or came back. A question from Android on top of the app does not count. */
   onActive(fn: (active: boolean) => void): void;
   /** Something may be about to cover the app; also when it then goes to the background. */
@@ -83,6 +95,7 @@ export const native: Native | null = Capacitor.isNativePlatform()
       sharedText: registerPlugin<SharedTextPlugin>('SharedText'),
       updater: registerPlugin<UpdaterPlugin>('Updater'),
       loopback: registerPlugin<LoopbackPlugin>('Loopback'),
+      webUpdate: registerPlugin<WebUpdatePlugin>('WebUpdate'),
       onActive: (fn) => void App.addListener('appStateChange', ({ isActive }) => fn(isActive)),
       onPause: (fn) => void App.addListener('pause', fn),
       onBack: (fn) => void App.addListener('backButton', fn),
