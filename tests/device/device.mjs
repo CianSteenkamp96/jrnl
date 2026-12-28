@@ -15,12 +15,13 @@ const plugin = (page, name, method, options = {}) =>
     [name, method, options],
   );
 /** What Android was told about the window of JRNL. */
-const flags = () =>
-  shell('dumpsys window windows')
-    .split(APP)
-    .slice(1)
-    .join()
-    .match(/ fl=[^\n]*/)?.[0] ?? '';
+const flags = () => {
+  const windows = shell('dumpsys window windows').split(/^ *Window #/m);
+  const ours = windows.find((text) => text.split('\n')[0].includes(`${APP}/${APP}.MainActivity`));
+  const [found] = / fl=[^\n]*/.exec(ours ?? '') ?? [];
+  assert.ok(found, 'the window of JRNL is there');
+  return found;
+};
 const step = (text) => console.log(`ok  ${text}`);
 
 shell('settings put global hide_error_dialogs 1'); // about other apps that are slow on an emulator
@@ -127,7 +128,7 @@ assert.match(
 );
 shell(`pm grant ${APP} android.permission.RECORD_AUDIO`);
 const awake = () => flags().includes('KEEP_SCREEN_ON');
-assert.equal(awake(), false);
+assert.ok(!awake(), flags());
 const listening = page.evaluate(async () => {
   const { Dictation } = window.Capacitor.Plugins;
   const seen = [];
