@@ -14,6 +14,13 @@ const plugin = (page, name, method, options = {}) =>
     ([n, m, o]) => window.Capacitor.Plugins[n][m](o).catch((e) => ({ code: e.code ?? e.message })),
     [name, method, options],
   );
+/** What Android was told about the window of JRNL. */
+const flags = () =>
+  shell('dumpsys window windows')
+    .split(APP)
+    .slice(1)
+    .join()
+    .match(/ fl=[^\n]*/)?.[0] ?? '';
 const step = (text) => console.log(`ok  ${text}`);
 
 shell('settings put global hide_error_dialogs 1'); // about other apps that are slow on an emulator
@@ -119,7 +126,7 @@ assert.match(
   /^(ready|download|busy|no)$/,
 );
 shell(`pm grant ${APP} android.permission.RECORD_AUDIO`);
-const awake = () => shell('dumpsys window windows').includes('KEEP_SCREEN_ON');
+const awake = () => flags().includes('KEEP_SCREEN_ON');
 assert.equal(awake(), false);
 const listening = page.evaluate(async () => {
   const { Dictation } = window.Capacitor.Plugins;
@@ -180,14 +187,7 @@ assert.match(
 step('the browser hands its answer to the app, and the app comes back');
 
 // ---------- the lock
-const hidden = () =>
-  /SECURE/.test(
-    shell('dumpsys window windows')
-      .split(APP)
-      .slice(1)
-      .join()
-      .match(/ fl=[^\n]*/)?.[0] ?? '',
-  );
+const hidden = () => flags().includes('SECURE');
 await tap(page, 'Back');
 await tap(page, 'Settings');
 await wait(800);

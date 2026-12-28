@@ -8,7 +8,7 @@ Or scan this with the camera of your phone:
 
 <img src="docs/install-qr.png" alt="QR code that downloads JRNL" width="220">
 
-Open the file when it is downloaded. The first time, Android asks whether your browser may install apps: allow it.
+Open the file when it is downloaded. The first time, Android asks whether your browser may install apps: allow it. On a Samsung phone, turn off **Auto Blocker** until it is installed. Most updates after that come in without all this.
 
 ## What it does
 

@@ -5,6 +5,8 @@
 
 GitHub then runs all checks, signs the app and publishes it as a release, with the text and QR code of `.github/release-notes.md` on its page. The QR code always leads to the newest version. The app offers it within a day, or at once with **Settings → Check for updates**.
 
+A release that only changes the pages (`src/`) comes in without Android's installer. Anything under `android/`, `capacitor.config.json` or a Capacitor package changes the Android side, and then people have to install it. On a Samsung phone that means turning off Auto Blocker for a moment, so keep such changes together.
+
 ## Trying a version first
 
 A tag on a branch that is not in `main` yet is published as a **pre-release**: signed and installable, but the app does not offer it. When it is good, merge the branch and run `gh release edit v1.2.3 --prerelease=false --latest`.
