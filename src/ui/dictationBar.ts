@@ -27,7 +27,12 @@ export function dictationBar(
 
   const spoken = new SpokenField(field);
   const note = h('small', { class: 'listening' });
-  const mic = h('button', { type: 'button', class: 'mic', on: { click: () => press() } });
+  const mic = h('button', {
+    type: 'button',
+    class: 'mic',
+    // Keep the keyboard until the press is complete: when it slides away, this button moves.
+    on: { mousedown: (e: Event) => e.preventDefault(), click: () => press() },
+  });
   /** Why it stopped by itself. Stays until dictation starts again, so that it can be read and passed on. */
   let stopped = '';
   const show = ({ listening, online } = dictator.state) => {

@@ -121,3 +121,16 @@ test('spoken words in the middle of a long entry stay in sight', async ({ phone,
   await phone.emit('Dictation', 'words', { text: 'again', final: true });
   expect(await page.locator('textarea').evaluate((el) => el.scrollTop)).toBe(0);
 });
+
+test('pressing the microphone does not move it away by closing the keyboard first', async ({
+  phone,
+  page,
+}) => {
+  await expect(phone.field('Entry')).toBeFocused();
+  await phone.button('Dictate').hover();
+  await page.mouse.down();
+  await expect(phone.field('Entry')).toBeFocused();
+  await page.mouse.up();
+  await expect(phone.field('Entry')).not.toBeFocused();
+  expect(await phone.calls('Dictation.start')).toHaveLength(1);
+});
