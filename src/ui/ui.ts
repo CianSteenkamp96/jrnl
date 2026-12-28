@@ -63,6 +63,8 @@ export class Ui {
   private toastTimer = 0;
   private toastTime = 0;
   private hideTimer = 0;
+  /** What Android was last told; null until the first time. */
+  private hidden: boolean | null = null;
   /** The password was needed to get the sheet that is there now. */
   sheetIsPrivate = false;
 
@@ -146,7 +148,11 @@ export class Ui {
   private hide() {
     clearTimeout(this.hideTimer);
     const { lock, native } = this.services;
-    const tell = () => void native?.guard.hide({ on: lock.hides });
+    if (lock.hides === this.hidden) return;
+    const tell = () => {
+      this.hidden = lock.hides;
+      void native?.guard.hide({ on: lock.hides });
+    };
     if (lock.hides) tell();
     else this.hideTimer = window.setTimeout(tell, 1000); // Android may be taking its picture right now
   }

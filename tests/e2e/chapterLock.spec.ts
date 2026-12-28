@@ -213,6 +213,11 @@ test('the list of recent apps does not show an open one', async ({ phone, page }
   await phone.tap('Back');
   await page.clock.fastForward(2000);
   await expect.poll(hidden).toBe(false);
+  const told = (await phone.calls('Guard.hide')).length;
+  await phone.tap(/^Garden/);
+  await phone.write('More.');
+  await page.clock.fastForward(5000);
+  expect(await phone.calls('Guard.hide')).toHaveLength(told); // Android hears it only when it changes
 });
 
 test('a sync does not disturb who is typing the password', async ({ phone, page }) => {
