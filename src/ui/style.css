@@ -232,6 +232,11 @@ main {
   font-size: 14px;
 }
 
+.chapter,
+.entry {
+  user-select: none; /* holding is for the menu */
+}
+
 /* inside a chapter the page has its colour */
 .paper {
   background: var(--tint);

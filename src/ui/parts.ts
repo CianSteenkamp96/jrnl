@@ -2,9 +2,11 @@
 
 import {
   addChapter,
+  BIN_DAYS,
   type Chapter,
   COLORS,
   type Color,
+  chapterById,
   deleteChapter,
   editChapter,
   restore,
@@ -53,8 +55,46 @@ export const pickFile = (
 const capital = (word: string) => word[0]?.toUpperCase() + word.slice(1);
 const colorNames = COLORS.map((c) => [c, capital(c)] as const);
 
-/** The sheet to make a chapter, or to change its name and colour. */
-export function chapterSheet(ui: Ui, chapter: Chapter | null, done: (id: string) => void) {
+/** Says that something is in the bin, and offers to put it back. */
+export const binned = (ui: Ui, what: string, id: string) =>
+  ui.toast(`${what} is in the bin.`, {
+    label: 'Undo',
+    run: () => void ui.services.store.change((doc, now) => restore(doc, id, now)),
+  });
+
+/** Asks before something goes to the bin. */
+export const deleteSheet = (ui: Ui, title: string, text: string, remove: () => void) =>
+  ui.sheet(
+    title,
+    h('p', {}, `${text} You can put it back for ${BIN_DAYS} days.`),
+    h(
+      'div',
+      { class: 'ends' },
+      button('Cancel', () => ui.closeSheet()),
+      button(
+        'Delete',
+        () => {
+          ui.closeSheet();
+          remove();
+        },
+        { class: 'go' },
+      ),
+    ),
+  );
+
+export function binChapter(ui: Ui, { id, title }: Chapter) {
+  // Another device may have deleted it in the meantime.
+  void ui.services.store.change((doc, now) => (chapterById(doc, id) ? deleteChapter(doc, id, now) : doc));
+  binned(ui, `“${title}”`, id);
+}
+
+/** The sheet to make a chapter, or to change its name and colour, or to delete it. */
+export function chapterSheet(
+  ui: Ui,
+  chapter: Chapter | null,
+  done: (id: string) => void = () => {},
+  leave: () => void = () => {},
+) {
   const { store } = ui.services;
   let color: Color = chapter?.color ?? nextColor(ui);
   const title = h('input', {
@@ -80,12 +120,8 @@ export function chapterSheet(ui: Ui, chapter: Chapter | null, done: (id: string)
   const remove = () => {
     if (!chapter) return;
     ui.closeSheet();
-    ui.back();
-    void store.change((doc, now) => deleteChapter(doc, chapter.id, now));
-    ui.toast(`“${chapter.title}” is in the bin.`, {
-      label: 'Undo',
-      run: () => void store.change((doc, now) => restore(doc, chapter.id, now)),
-    });
+    leave();
+    binChapter(ui, chapter);
   };
   ui.sheet(
     chapter ? 'Chapter' : 'New chapter',

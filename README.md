@@ -19,7 +19,8 @@ Open the file when it is downloaded. The first time, Android asks whether your b
 - **Jurno**, if you want: an AI that answers questions about what you wrote, and names the entries it got that from. It runs on your own ChatGPT Plus or Pro plan.
 - **Google Drive**, if you want: a JRNL folder with a text file per chapter that you can read anywhere, and a data file that keeps your devices the same.
 - **A password and fingerprint** on the app, if you want.
-- Search, a bin that keeps things for 30 days, export, and updates from the Settings screen.
+- **Deleting** an entry or a whole chapter: open it and tap the bin, or press and hold it in the list. The bin in Settings keeps it for 30 days.
+- Search, export, and updates from the Settings screen.
 
 There are no reminders, streaks or word counts.
 

@@ -93,10 +93,94 @@ test('a chapter can be renamed, recoloured and deleted', async ({ phone, page })
   await expect(phone.heading('Yard')).toBeVisible();
   await phone.tap('Name and colour');
   await expect(page.getByRole('radio', { name: 'Pink' })).toBeChecked();
-  await phone.tap('Delete chapter');
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete chapter' }).click();
   await expect(page.getByText('Start with a chapter')).toBeVisible();
   await phone.tap('Undo');
   await expect(phone.button(/^Yard/)).toBeVisible();
+});
+
+test('the bin at the top of a chapter deletes the whole chapter, after a question', async ({
+  phone,
+  page,
+}) => {
+  await phone.newChapter('Garden');
+  await phone.write('Dug.');
+  await phone.tap('Delete chapter');
+  await expect(page.getByRole('dialog')).toContainText('“Garden” and its entry go to the bin');
+  await phone.tap('Cancel');
+  await expect(phone.button(/Dug\./)).toBeVisible();
+
+  await phone.tap('Delete chapter');
+  await phone.tap('Delete');
+  await expect(page.getByText('Start with a chapter')).toBeVisible();
+  await phone.tap('Settings');
+  await phone.tap(/^Bin/);
+  await phone.tap('Put back');
+  await phone.tap('Back');
+  await phone.tap('Back');
+  await phone.tap(/^Garden/);
+  await expect(phone.button(/Dug\./)).toBeVisible();
+});
+
+test('holding an entry offers to delete it, and tapping still opens it', async ({ phone, page }) => {
+  await phone.newChapter('Garden');
+  await phone.write('Dug.');
+  await phone.hold(/Dug\./);
+  await expect(page.getByRole('dialog')).toContainText('Today, 26 December');
+  await phone.tap('Cancel');
+  await phone.tap(/Dug\./);
+  await expect(phone.field('Entry')).toHaveValue('Dug.');
+  await phone.tap('Done');
+
+  await phone.hold(/Dug\./);
+  await phone.tap('Delete');
+  await expect(page.locator('.entry')).toHaveCount(0);
+  await expect(phone.heading('Garden')).toBeVisible();
+  await phone.tap('Undo');
+  await expect(phone.button(/Dug\./)).toBeVisible();
+});
+
+test('holding a chapter on the first screen offers its name, colour and deleting', async ({
+  phone,
+  page,
+}) => {
+  await phone.newChapter('Garden');
+  await phone.tap('Back');
+  await phone.hold(/^Garden/);
+  await expect(phone.field('Title')).toHaveValue('Garden');
+  await phone.tap('Delete chapter');
+  await expect(page.getByText('Start with a chapter')).toBeVisible();
+  expect(await phone.calls('App.minimizeApp')).toHaveLength(0);
+  await phone.tap('Undo');
+  await expect(phone.button(/^Garden/)).toBeVisible();
+});
+
+test('lifting the finger after holding does not tap what appeared under it', async ({ phone, page }) => {
+  await phone.newChapter('Garden');
+  await phone.tap('Back');
+  const box = await phone.button(/^Garden/).boundingBox();
+  if (!box) throw new Error('The chapter is not on the screen');
+  const touch = await page.context().newCDPSession(page);
+  const touchPoints = [{ x: box.x + 60, y: box.y + 20 }];
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints });
+  await page.clock.fastForward(600); // for Android this was still a tap, as with a long "touch and hold delay"
+  await expect(phone.field('Title')).toBeVisible();
+  await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await page.clock.fastForward(600);
+  await expect(phone.field('Title')).toBeVisible();
+  await page.touchscreen.tap(box.x + 60, box.y + 20); // beside the sheet: this one closes it
+  await expect(phone.field('Title')).toHaveCount(0);
+});
+
+test('a finger that moves is scrolling, not holding', async ({ phone, page }) => {
+  await phone.newChapter('Garden');
+  await phone.tap('Back');
+  await phone.button(/^Garden/).hover();
+  await page.mouse.down();
+  await page.mouse.move(200, 300, { steps: 3 });
+  await page.clock.fastForward(600);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  await page.mouse.up();
 });
 
 test('search finds words in all chapters and opens the entry', async ({ phone, page }) => {
