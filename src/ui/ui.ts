@@ -57,6 +57,7 @@ export class Ui {
   private screen: Screen | null = null;
   private covered = false;
   private toastTimer = 0;
+  private toastTime = 0;
 
   constructor(
     root: HTMLElement,
@@ -152,20 +153,29 @@ export class Ui {
     );
     this.shade.hidden = false;
     this.main.inert = true;
+    this.fade();
   }
   closeSheet() {
+    if (this.shade.hidden) return;
     this.shade.hidden = true;
     this.shade.replaceChildren();
     this.main.inert = false;
+    this.fade();
+  }
+  /** A message goes away by itself. Behind a sheet nobody can read it, so its time starts after that. */
+  private fade() {
+    clearTimeout(this.toastTimer);
+    if (this.shade.hidden) this.toastTimer = window.setTimeout(() => this.toast(''), this.toastTime);
   }
   toast(text: string, action?: { label: string; run: () => void }) {
-    clearTimeout(this.toastTimer);
     const run = () => {
       this.toast('');
       action?.run();
     };
     const act = action && h('button', { type: 'button', on: { click: run } }, action.label);
     this.status.replaceChildren(...(text ? [h('div', {}, h('span', {}, text), act)] : []));
-    if (text) this.toastTimer = window.setTimeout(() => this.toast(''), action ? 8000 : 5000);
+    this.toastTime = action ? 8000 : 5000;
+    if (text) this.fade();
+    else clearTimeout(this.toastTimer);
   }
 }

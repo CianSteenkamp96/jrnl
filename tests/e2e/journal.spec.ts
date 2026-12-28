@@ -155,6 +155,34 @@ test('holding a chapter on the first screen offers its name, colour and deleting
   await expect(phone.button(/^Garden/)).toBeVisible();
 });
 
+test('a message waits behind a sheet, and keeps its time', async ({ phone, page }) => {
+  await phone.newChapter('Garden');
+  await phone.write('Dug.');
+  await phone.tap(/Dug\./);
+  await phone.field('Date').fill('2026-12-20');
+  await phone.tap('Done');
+  await phone.write('Planted.');
+  await phone.hold(/Dug\./);
+  await phone.tap('Delete');
+  await phone.hold(/Planted\./);
+  // Nothing lies over the words of the sheet.
+  await page.getByText('This entry goes to the bin.').click({ trial: true, timeout: 1000 });
+  await page.clock.fastForward(20_000);
+  await phone.tap('Cancel');
+  await phone.tap('Undo');
+  await expect(phone.button(/Dug\./)).toBeVisible();
+
+  await phone.hold(/Dug\./);
+  await phone.tap('Delete');
+  await phone.hold(/Planted\./);
+  await phone.tap('Cancel');
+  await expect(phone.button('Undo')).toBeVisible();
+  await page.clock.fastForward(5000);
+  await phone.tap('Back'); // going to another screen gives it no extra time
+  await page.clock.fastForward(4000);
+  await expect(phone.button('Undo')).toHaveCount(0);
+});
+
 // With a clock of our own the sheet came up first, and then Android's long press selected text in it.
 test('the phone decides when holding is long enough', async ({ phone, page }) => {
   await phone.newChapter('Garden');

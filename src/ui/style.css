@@ -610,7 +610,7 @@ textarea.field {
 }
 .toast {
   position: absolute;
-  z-index: 6;
+  z-index: 4; /* behind a sheet */
   left: 12px;
   right: 12px;
   bottom: calc(92px + var(--bottom));
