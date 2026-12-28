@@ -64,14 +64,6 @@ body {
     sans-serif;
   overflow: hidden;
   overscroll-behavior: none;
-  /* Android's long press selects the nearest text that can be selected, also when that is not under the finger.
-     So only what people write in, and what Jurno says, can be. */
-  user-select: none;
-}
-input,
-textarea,
-.talk {
-  user-select: text;
 }
 [hidden] {
   display: none !important;
@@ -238,6 +230,11 @@ main {
 .chapter small {
   color: var(--soft);
   font-size: 14px;
+}
+
+.chapter,
+.entry {
+  user-select: none; /* holding is for the menu */
 }
 
 /* inside a chapter the page has its colour */
