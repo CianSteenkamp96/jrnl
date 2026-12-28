@@ -1,5 +1,5 @@
 // Pictures of the main screens, to look at; nothing is compared. Run with: SHOTS=1 npx playwright test looks
-import { test } from './phone';
+import { expect, test } from './phone';
 
 test.skip(!process.env.SHOTS, 'only when asked');
 for (const colorScheme of ['light', 'dark'] as const) {
@@ -26,7 +26,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await phone.emit('Dictation', 'words', { text: 'vanoggend was dit koud', final: false });
     await shot('3-entry');
     await phone.tap('Back');
-    await phone.tap('Name and colour');
+    await phone.tap('Chapter options');
     await shot('4-colour');
     await phone.tap('Cancel').catch(() => phone.emit('App', 'backButton'));
     await phone.tap('Delete chapter');
@@ -36,6 +36,28 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await phone.hold(/^Garden/);
     await shot('4-hold');
     await phone.emit('App', 'backButton');
+    await phone.tap('New folder');
+    await phone.field('Name').fill('Free time');
+    await page.getByRole('checkbox', { name: 'Garden' }).check();
+    await shot('a-new-folder');
+    await phone.tap('Create');
+    await shot('a-folder');
+    await phone.tap('Back');
+    await phone.tap(/^Running/);
+    await phone.tap('Chapter options');
+    await page.getByRole('switch', { name: /Lock this chapter/ }).click();
+    await shot('b-options');
+    await phone.tap('Save');
+    await shot('b-choose-password');
+    await phone.field('New password').fill('geheim');
+    await phone.field('Same password again').fill('geheim');
+    await phone.tap('Turn on');
+    await expect(phone.field('New password')).toHaveCount(0);
+    await phone.tap('Back');
+    await shot('b-home');
+    await phone.tap(/^Running/);
+    await shot('b-door');
+    await phone.tap('Back');
     await phone.tap('Settings');
     await shot('5-settings');
     await phone.tap(/^Import/);

@@ -2,17 +2,19 @@ import { ENGLISH, type English, LANGUAGES, type Language } from '../../app/setti
 import type { NewVersion } from '../../app/updates';
 import { readBackup, writeBackup } from '../../domain/backupFile';
 import { shortDate, toDate } from '../../domain/dates';
-import { binned } from '../../domain/journal';
+import { binned, chapters } from '../../domain/journal';
 import { merge } from '../../domain/merge';
 import { errorCode, giveFile } from '../../platform/native';
 import { button, h } from '../dom';
 import { bar, pickFile, row, toggle } from '../parts';
+import { afterProof, guarded, turnOnLock } from '../password';
 import type { MakeScreen, Ui } from '../ui';
 import { binScreen } from './bin';
 import { importScreen, newImport } from './import';
 import { CONNECT_HINT, connectChatGpt } from './jurno';
 
 const RELEASES = 'https://github.com/CianSteenkamp96/jrnl/releases';
+const GOOGLE_SETUP = 'https://github.com/CianSteenkamp96/jrnl/blob/main/docs/google-setup.md';
 const message = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong.');
 
 function drivePart(ui: Ui) {
@@ -25,14 +27,26 @@ function drivePart(ui: Ui) {
         ui.refresh();
         await account.fromTap(() => sync.run());
       } catch (e) {
-        ui.toast(message(e));
+        if (!account.needsSetup) ui.toast(message(e));
+        ui.refresh();
       }
     };
-    return row(
+    const signInRow = row(
       'Sign in with Google',
       'Keeps a copy that you can read in a JRNL folder in your Google Drive',
-      signIn,
+      () => guarded(ui, 'Google Drive', () => void signIn()),
     );
+    return [
+      signInRow,
+      account.needsSetup &&
+        h(
+          'p',
+          { class: 'warn' },
+          'Google refused. Most likely it does not know JRNL yet. The owner of the app has to register it once, on a computer: ',
+          h('a', { href: GOOGLE_SETUP, target: '_blank' }, 'docs/google-setup.md on GitHub'),
+          '. After that it can take a few hours before this works.',
+        ),
+    ];
   }
   const { state } = sync;
   const last = settings.get('lastSync');
@@ -90,75 +104,9 @@ function jurnoPart(ui: Ui) {
 }
 
 function lockPart(ui: Ui) {
-  const { lock, native } = ui.services;
-  const field = (label: string) =>
-    h('input', {
-      class: 'field',
-      type: 'password',
-      'aria-label': label,
-      placeholder: label,
-      autocomplete: 'off',
-    });
-  const warn = h('p', { class: 'warn', 'aria-live': 'polite' });
-  const form = (
-    title: string,
-    action: string,
-    hint: string,
-    fields: HTMLInputElement[],
-    submit: () => Promise<string | null>,
-  ) =>
-    ui.sheet(
-      title,
-      h(
-        'form',
-        {
-          on: {
-            submit: async (e) => {
-              e.preventDefault();
-              const wrong = await submit();
-              warn.textContent = wrong;
-              if (wrong) return;
-              ui.closeSheet();
-              await native?.guard.hide({ on: lock.isOn });
-              ui.refresh();
-            },
-          },
-        },
-        hint && h('p', {}, hint),
-        fields,
-        warn,
-        h(
-          'div',
-          { class: 'ends' },
-          button('Cancel', () => ui.closeSheet()),
-          h('button', { class: 'go' }, action),
-        ),
-      ),
-    );
-
-  const turnOn = () => {
-    const [one, two] = [field('New password'), field('Same password again')];
-    form(
-      'App password',
-      'Turn on',
-      'If you forget it, the only way back is to install JRNL again and restore from Google Drive. What was not backed up is then lost.',
-      [one, two],
-      async () => {
-        if (one.value !== two.value) return 'These are not the same.';
-        return lock.turnOn(one.value).then(() => null, message);
-      },
-    );
-  };
-  const turnOff = () => {
-    const password = field('Password');
-    form('Turn off the app password', 'Turn off', '', [password], async () => {
-      const result = await lock.turnOff(password.value);
-      if (result.ok) return null;
-      return result.waitMs
-        ? `Try again in ${Math.ceil(result.waitMs / 1000)} seconds.`
-        : 'That is not the password.';
-    });
-  };
+  const { lock, native, store } = ui.services;
+  const turnOff = () =>
+    afterProof(ui, 'Turn off the app password', 'Turn off', () => void lock.turnOff('app').then(ui.refresh));
   const fingerprint = async () => {
     try {
       if (!lock.fingerprint) {
@@ -176,7 +124,13 @@ function lockPart(ui: Ui) {
     'select',
     {
       'aria-label': 'Lock after',
-      on: { change: () => void lock.set({ afterMs: Number(after.value) }) },
+      on: {
+        change: () => {
+          const afterMs = Number(after.value);
+          after.value = String(lock.afterMs);
+          guarded(ui, 'Lock after', () => void lock.set({ afterMs }).then(ui.refresh));
+        },
+      },
     },
     [
       ['0', 'At once'],
@@ -185,10 +139,33 @@ function lockPart(ui: Ui) {
     ].map(([v, t]) => h('option', { value: v }, t)),
   );
   after.value = String(lock.afterMs);
+  const locked = chapters(store.journal).filter((c) => lock.isLocked(c.id));
   return [
-    toggle('App password', lock.isOn ? 'On' : 'Off', lock.isOn, lock.isOn ? turnOff : turnOn),
-    lock.isOn && [
-      native && toggle('Fingerprint', 'Instead of typing the password', lock.fingerprint, fingerprint),
+    toggle(
+      'App password',
+      lock.isOn ? 'On' : 'Off',
+      lock.isOn,
+      lock.isOn ? turnOff : () => void turnOnLock(ui, 'app'),
+    ),
+    h(
+      'p',
+      { class: 'row' },
+      h(
+        'span',
+        {},
+        'Locked chapters',
+        h(
+          'small',
+          {},
+          locked.length ? locked.map((c) => c.title).join(', ') : 'None. Hold a chapter to lock it.',
+        ),
+      ),
+    ),
+    lock.hasPassword && [
+      native &&
+        toggle('Fingerprint', 'Instead of typing the password', lock.fingerprint, () =>
+          lock.fingerprint ? void fingerprint() : guarded(ui, 'Fingerprint', () => void fingerprint()),
+        ),
       h('label', { class: 'row' }, h('span', {}, 'Lock'), after),
     ],
   ];
@@ -313,6 +290,7 @@ export const settingsScreen: MakeScreen = (ui) => {
       ui.toast(message(e));
     }
   };
+  const exportAll = () => void giveFile(`jrnl-${ui.today()}.json`, writeBackup(store.journal));
   const inBin = binned(store.journal).length;
   // Only this part follows the sync, so that the rest does not jump while somebody uses it.
   const drive = h('div');
@@ -346,11 +324,7 @@ export const settingsScreen: MakeScreen = (ui) => {
         row('Bin', inBin ? `${inBin} ${inBin === 1 ? 'thing' : 'things'}, kept for 30 days` : 'Empty', () =>
           ui.open(binScreen),
         ),
-        row(
-          'Export',
-          'Save everything as one file',
-          () => void giveFile(`jrnl-${ui.today()}.json`, writeBackup(store.journal)),
-        ),
+        row('Export', 'Save everything as one file', () => guarded(ui, 'Export', exportAll)),
         pickFile(
           'Restore from an export',
           'Adds what is in the file to what is here',

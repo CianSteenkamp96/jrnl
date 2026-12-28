@@ -70,3 +70,20 @@ test('a change that is not possible rejects, and changes nothing', async () => {
   ).rejects.toThrow();
   expect(store.journal).toBe(before);
 });
+
+test('a journal that was saved before there were folders opens as it was', async () => {
+  const storage = new MemoryStorage();
+  const doc = j.writeEntry(
+    j.addChapter(j.emptyJournal(), { id: 'c', title: 'Garden', color: 'green' }, 1),
+    'c',
+    '2026-12-26',
+    'Dug.',
+    2,
+  );
+  const { folders: _, ...old } = doc;
+  await storage.set('journal', { journal: old, base: old });
+  const store = await JournalStore.open(storage, new FakeClock());
+  expect(store.journal).toEqual(doc);
+  await store.change((d, now) => j.addFolder(d, { id: 'f', title: 'Free time' }, now));
+  expect(j.folders(store.journal)).toHaveLength(1);
+});

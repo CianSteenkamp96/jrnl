@@ -2,18 +2,24 @@ import { longDate, shortDate, toDate } from '../../domain/dates';
 import { BIN_DAYS, type BinItem, binned, purgeBin, restore } from '../../domain/journal';
 import { button, h } from '../dom';
 import { bar } from '../parts';
+import { guarded } from '../password';
 import type { MakeScreen } from '../ui';
 
 export const binScreen: MakeScreen = (ui) => {
-  const { store } = ui.services;
+  const { store, lock } = ui.services;
   const items = binned(store.journal);
+  const isSecret = (item: BinItem) =>
+    lock.isLocked(item.kind === 'chapter' ? item.id : (store.journal.bin[item.id]?.chapterId ?? ''));
   const describe = (item: BinItem) =>
     item.kind === 'chapter'
       ? [
           h('b', {}, item.title),
           h('span', {}, `Chapter with ${item.entries} ${item.entries === 1 ? 'entry' : 'entries'}`),
         ]
-      : [h('b', {}, `${item.title}, ${longDate(item.date, ui.today())}`), h('span', {}, item.text)];
+      : [
+          h('b', {}, `${item.title}, ${longDate(item.date, ui.today())}`),
+          h('span', {}, isSecret(item) ? 'Locked' : item.text),
+        ];
   const empty = () =>
     ui.sheet(
       'Empty the bin?',
@@ -56,7 +62,12 @@ export const binScreen: MakeScreen = (ui) => {
             ),
           ),
         ),
-        items.length > 0 && button('Empty the bin', empty, { class: 'plain' }),
+        items.length > 0 &&
+          button(
+            'Empty the bin',
+            () => (items.some(isSecret) ? guarded(ui, 'Empty the bin?', empty) : empty()),
+            { class: 'plain' },
+          ),
       ),
     ),
   };

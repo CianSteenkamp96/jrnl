@@ -1,4 +1,4 @@
-import { emptyJournal, type Journal, purgeBin } from '../domain/journal';
+import { complete, emptyJournal, type Journal, purgeBin } from '../domain/journal';
 import { merge } from '../domain/merge';
 import type { Clock, Storage } from './ports';
 
@@ -21,7 +21,10 @@ export class JournalStore {
 
   static async open(storage: Storage, clock: Clock): Promise<JournalStore> {
     const saved = await storage.get<{ journal: Journal; base: Journal | null }>('journal');
-    const store = new JournalStore(storage, clock, saved ?? { journal: emptyJournal(), base: null });
+    const store = new JournalStore(storage, clock, {
+      journal: complete(saved?.journal ?? emptyJournal()),
+      base: saved?.base ?? null,
+    });
     await store.change((doc, now) => purgeBin(doc, now));
     return store;
   }

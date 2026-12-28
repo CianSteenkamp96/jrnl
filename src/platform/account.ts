@@ -4,12 +4,20 @@ import type { Settings } from '../app/settings';
 import { type Access, DriveApi } from './driveApi';
 import { type DriveAuthPlugin, errorCode } from './native';
 
+/**
+ * What Google Play services say when the app is not registered with Google, see docs/google-setup.md. Usually that
+ * is status 10, but it also comes as 8, "internal error".
+ */
+const UNKNOWN_APP = /failed \(8\)|does not know this app/;
+
 /** The Google account that JRNL backs up to. */
 export class Account implements Access {
   readonly drive = new DriveApi(this);
   /** True while the person asked for something, so Google may open its own screen. */
   private interactive = false;
   private signingIn = false;
+  /** The last sign-in failed because Google does not know the app. */
+  needsSetup = false;
 
   constructor(
     private readonly auth: DriveAuthPlugin | null,
@@ -52,11 +60,15 @@ export class Account implements Access {
   signIn(): Promise<void> {
     return this.fromTap(async () => {
       this.signingIn = true;
+      this.needsSetup = false;
       this.drive.forgetAccess();
       try {
         const account = await this.drive.email();
         await this.store.forgetBase();
         await this.settings.set({ account, lastSync: null });
+      } catch (e) {
+        this.needsSetup = e instanceof Error && UNKNOWN_APP.test(e.message);
+        throw e;
       } finally {
         this.signingIn = false;
       }

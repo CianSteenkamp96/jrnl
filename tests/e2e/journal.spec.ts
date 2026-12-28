@@ -86,12 +86,12 @@ test('a deleted entry can be undone, or put back from the bin', async ({ phone, 
 test('a chapter can be renamed, recoloured and deleted', async ({ phone, page }) => {
   await phone.newChapter('Garden', 'Green');
   await phone.write('Dug.');
-  await phone.tap('Name and colour');
+  await phone.tap('Chapter options');
   await phone.field('Title').fill('Yard');
   await page.getByRole('radio', { name: 'Pink' }).click();
   await phone.tap('Save');
   await expect(phone.heading('Yard')).toBeVisible();
-  await phone.tap('Name and colour');
+  await phone.tap('Chapter options');
   await expect(page.getByRole('radio', { name: 'Pink' })).toBeChecked();
   await page.getByRole('dialog').getByRole('button', { name: 'Delete chapter' }).click();
   await expect(page.getByText('Start with a chapter')).toBeVisible();
@@ -238,7 +238,7 @@ test('search finds words in all chapters and opens the entry', async ({ phone, p
 
 test('the back button of the phone goes back, and leaves the app from home', async ({ phone }) => {
   await phone.newChapter('Garden');
-  await phone.tap('Name and colour');
+  await phone.tap('Chapter options');
   await phone.emit('App', 'backButton'); // closes the sheet
   await expect(phone.field('Title')).toHaveCount(0);
   await phone.emit('App', 'backButton');

@@ -1,58 +1,60 @@
-import { errorCode } from '../../platform/native';
-import { button, h } from '../dom';
-import type { MakeScreen } from '../ui';
+import { chapterById } from '../../domain/journal';
+import { h } from '../dom';
+import { bar } from '../parts';
+import { proof } from '../password';
+import type { MakeScreen, Ui } from '../ui';
+
+const door = (ui: Ui, title: string, proved: () => void) => {
+  const { submit, password, message, finger } = proof(ui, proved);
+  return h(
+    'form',
+    { class: 'lock', on: { submit } },
+    h('h1', {}, title),
+    password,
+    message,
+    h('button', { class: 'go' }, 'Unlock'),
+    finger,
+  );
+};
 
 /** Covers the whole app until the password or a fingerprint is right. */
 export const lockScreen =
   (unlocked: () => void): MakeScreen =>
-  (ui) => {
-    const { lock, native } = ui.services;
-    let trustAgain = false;
-    const message = h('p', { class: 'warn', 'aria-live': 'polite' });
-    const password = h('input', {
-      class: 'field',
-      type: 'password',
-      'aria-label': 'Password',
-      placeholder: 'Password',
-      autocomplete: 'off',
-    });
-    const submit = async (e: Event) => {
-      e.preventDefault();
-      const result = await lock.unlock(password.value);
-      if (result.ok) {
-        // The password proves who it is, so the fingerprints that are on the phone now are fine.
-        if (trustAgain) await native?.guard.trust().catch(() => {});
-        return unlocked();
-      }
-      password.value = '';
-      password.focus();
-      message.textContent = result.waitMs
-        ? `That is not the password. Try again in ${Math.ceil(result.waitMs / 1000)} seconds.`
-        : 'That is not the password.';
-    };
-    const fingerprint = async () => {
-      try {
-        await native?.guard.check();
-        lock.unlockedByFingerprint();
-        if (!lock.locked) unlocked();
-      } catch (e) {
-        if (errorCode(e) !== 'CHANGED') return;
-        trustAgain = true;
-        finger.hidden = true;
-        message.textContent = 'The fingerprints on this phone changed, so please use your password once.';
-      }
-    };
-    const finger = button('Use fingerprint', fingerprint, { hidden: !lock.fingerprint || !native });
-    if (lock.fingerprint && native) queueMicrotask(fingerprint);
-    return {
-      el: h(
-        'form',
-        { class: 'screen lock', on: { submit } },
-        h('h1', {}, 'JRNL'),
-        password,
-        message,
-        h('button', { class: 'go' }, 'Unlock'),
-        finger,
-      ),
-    };
-  };
+  (ui) => ({
+    el: h(
+      'div',
+      { class: 'screen' },
+      door(ui, 'JRNL', () => {
+        ui.services.lock.unlock();
+        unlocked();
+      }),
+    ),
+  });
+
+/**
+ * A screen that shows a chapter. Every one of them is made with this: while the chapter is closed, it asks for the
+ * password instead. The chapter stays open as long as a screen about it is on the way back.
+ */
+export const aboutChapter = (chapterId: () => string | null, make: MakeScreen): MakeScreen =>
+  Object.assign(
+    (ui: Ui) => {
+      const { lock, store } = ui.services;
+      const id = chapterId();
+      if (!id || !lock.isClosed(id)) return make(ui);
+      const open = () => {
+        if (!ui.isAbout(id)) return; // gone elsewhere in the meantime
+        lock.openChapter(id);
+        ui.redraw();
+      };
+      return {
+        el: h(
+          'div',
+          { class: 'screen' },
+          bar(ui, ''),
+          door(ui, chapterById(store.journal, id)?.title ?? 'Locked', open),
+        ),
+        changed: () => {}, // somebody may be typing the password
+      };
+    },
+    { chapterId },
+  );

@@ -13,12 +13,13 @@ Open the file when it is downloaded. The first time, Android asks whether your b
 ## What it does
 
 - **Chapters** have a title and a colour, which you can change at any time.
+- **Folders** to group chapters, if you want.
 - **One entry per chapter per day.** What you add later that day joins the same entry. Older entries can be edited, or given another date.
 - **Dictation** in English, Afrikaans and Dutch.
 - **Import from ColorNote**, one note at a time, with a preview.
 - **Jurno**, if you want: an AI that answers questions about what you wrote, and names the entries it got that from. It runs on your own ChatGPT Plus or Pro plan.
 - **Google Drive**, if you want: a JRNL folder with a text file per chapter that you can read anywhere, and a data file that keeps your devices the same.
-- **A password and fingerprint** on the app, if you want.
+- **A password and fingerprint** on the app, on single chapters, or on both, if you want. It is one password for everything.
 - **Deleting** an entry or a whole chapter: open it and tap the bin, or press and hold it in the list. The bin in Settings keeps it for 30 days.
 - Search, export, and updates from the Settings screen.
 
@@ -32,7 +33,7 @@ When you ask Jurno something, the entries that you ask about go to OpenAI. The a
 
 When you dictate in a language that your phone cannot do by itself, Android sends the sound to Google; the app shows this while it listens. JRNL does not keep recordings. Once a day the app asks GitHub whether there is a newer version, and sends nothing about you.
 
-The password keeps people out of the app. It does not encrypt the journal, and it does not cover the files in Drive ([why](docs/decisions/0004-app-lock.md)).
+The password keeps people out of the app or of the chapters that you lock. It does not encrypt the journal, and it does not cover the files in Drive ([why](docs/decisions/0004-app-lock.md)).
 
 ## For developers
 

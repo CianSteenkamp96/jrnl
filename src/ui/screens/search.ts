@@ -1,4 +1,5 @@
 import { shortDate } from '../../domain/dates';
+import { chapters } from '../../domain/journal';
 import { search } from '../../domain/search';
 import { button, h } from '../dom';
 import { bar } from '../parts';
@@ -11,7 +12,10 @@ export const searchScreen =
   (ui) => {
     const list = h('div', { class: 'body' });
     const show = () => {
-      const found = search(ui.services.store.journal, state.query);
+      const { store, lock } = ui.services;
+      const found = search(store.journal, state.query);
+      found.entries = found.entries.filter((hit) => !lock.isClosed(hit.chapterId));
+      const closed = chapters(store.journal).some((c) => lock.isClosed(c.id));
       const nothing = !found.chapters.length && !found.entries.length;
       list.replaceChildren(
         ...found.chapters.map((c) =>
@@ -30,6 +34,9 @@ export const searchScreen =
           ),
         ),
         ...(nothing && state.query.trim() ? [h('p', { class: 'none' }, 'Nothing found.')] : []),
+        ...(closed && state.query.trim()
+          ? [h('p', { class: 'hint' }, 'Locked chapters are not searched.')]
+          : []),
       );
     };
     const input = h('input', {

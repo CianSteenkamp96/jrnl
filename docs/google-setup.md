@@ -29,6 +29,6 @@ Then open JRNL → **Settings → Sign in with Google**. A new client can take f
 
 ## If it does not work
 
-- **"Google does not know this app yet"**: the package name or fingerprint in step 6 is not exactly right, Google is not ready yet, or the app was not installed from the GitHub release.
+- **"Google does not know JRNL yet"**, or an older version that says "Google sign-in failed (8)": these steps were not done yet. If they were: the package name or fingerprint in step 6 is not exactly right, Google is not ready yet, or the app was not installed from the GitHub release.
 - **"Access blocked"**: step 5 was missed.
 - **"Google Drive gave an error (403)"**: step 2 was missed.

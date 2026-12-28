@@ -122,3 +122,31 @@ test('starting over forgets the conversation, also when an answer is still comin
   expect(chat.messages).toEqual([]);
   expect(chat.busy).toBe(false);
 });
+
+test('a conversation in which a chapter was read goes when that chapter closes', async () => {
+  const asked = chat.ask('One');
+  model.onText('Garlic [#1].');
+  model.finish();
+  await asked;
+  chat.forget(['other']);
+  expect(chat.messages).toHaveLength(2);
+  chat.forget(['a']);
+  expect(chat.messages).toEqual([]);
+});
+test('it goes too when the answer is still coming in, and nothing comes after', async () => {
+  const asked = chat.ask('One');
+  model.onText('Garlic');
+  chat.forget(['a']);
+  model.onText(' and more');
+  await asked;
+  expect([chat.messages, chat.unanswered, chat.busy]).toEqual([[], null, false]);
+});
+test('a question that got no answer goes when it was about a chapter that closes', async () => {
+  chat.scope = { ...EVERYTHING, chapterId: 'a' };
+  const asked = chat.ask('Why was I sad?');
+  model.fail(new ModelError('offline', 'x'));
+  await asked;
+  expect(chat.unanswered).toBe('Why was I sad?');
+  chat.forget(['a']);
+  expect(chat.unanswered).toBeNull();
+});

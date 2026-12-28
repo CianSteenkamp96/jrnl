@@ -33,7 +33,9 @@ const PATHS = {
   ask: 'M4 5h16v11h-9l-5 4v-4H4z',
   send: 'M5 12h14M13 6l6 6-6 6',
   pen: 'M4 20l1-4L16 5l3 3L8 19z',
-  color: 'M12 3s6 6.5 6 11a6 6 0 0 1-12 0c0-4.5 6-11 6-11',
+  more: 'M12 5v.01M12 12v.01M12 19v.01',
+  folder: 'M3 7a1 1 0 0 1 1-1h5l2 2h9a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z',
+  lock: 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3',
   bin: 'M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13',
 };
 export type Icon = keyof typeof PATHS;
@@ -41,6 +43,7 @@ export type Icon = keyof typeof PATHS;
 export function icon(name: Icon): SVGSVGElement {
   const ns = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('class', name);
   svg.setAttribute('viewBox', '0 0 24 24');
   svg.setAttribute('aria-hidden', 'true');
   const path = document.createElementNS(ns, 'path');

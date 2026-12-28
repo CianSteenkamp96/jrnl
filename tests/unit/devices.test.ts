@@ -44,7 +44,17 @@ async function story(seed: number, sameMoment: boolean) {
     const chapter = pick(j.chapters(doc))?.id;
     const date = pick(['2026-01-01', '2026-01-02']);
     const id = `n${++count}`;
-    const what = pick(['write', 'write', 'write', 'chapter', 'delete', 'delete chapter', 'restore', 'move']);
+    const what = pick([
+      'write',
+      'write',
+      'write',
+      'chapter',
+      'delete',
+      'delete chapter',
+      'restore',
+      'move',
+      'folder',
+    ]);
     log.push(`${name} ${what} ${chapter ?? id}/${date} ${id}`);
     await store.change((d, now) => {
       if (what === 'restore') {
@@ -55,6 +65,12 @@ async function story(seed: number, sameMoment: boolean) {
       if (what === 'write') {
         written.push(`<${id}>`);
         return j.addToEntry(d, chapter, date, `<${id}>`, now);
+      }
+      if (what === 'folder') {
+        const folder = pick(j.folders(d))?.id;
+        if (!folder) return j.addFolder(d, { id, title: id }, now);
+        if (roll() < 0.3) return j.removeFolder(d, folder, now);
+        return j.editChapter(d, chapter, { folderId: folder }, now);
       }
       if (what === 'delete') return j.deleteEntry(d, chapter, date, id, now);
       if (what === 'move') return j.moveEntry(d, chapter, date, '2026-01-03', now);

@@ -1,10 +1,13 @@
-import { shortDate } from '../../domain/dates';
-import { chapters, entriesOf } from '../../domain/journal';
-import { button, h, iconButton, onHold } from '../dom';
-import { chapterSheet, writeToday } from '../parts';
+import { chapters, chaptersIn, type Folder, folders } from '../../domain/journal';
+import { chapterList } from '../chapterList';
+import { chapterSheet } from '../chapterSheet';
+import { button, h, icon, iconButton, onHold } from '../dom';
+import { folderSheet } from '../folderSheet';
+import { writeToday } from '../parts';
 import type { MakeScreen } from '../ui';
 import { chapterScreen } from './chapter';
 import { entryScreen } from './entry';
+import { folderScreen } from './folder';
 import { askAbout, jurnoScreen } from './jurno';
 import { searchScreen } from './search';
 import { settingsScreen } from './settings';
@@ -12,8 +15,19 @@ import { settingsScreen } from './settings';
 export const homeScreen: MakeScreen = (ui) => {
   const { journal } = ui.services.store;
   const list = chapters(journal);
-  const create = () => chapterSheet(ui, null, (id) => ui.open(chapterScreen(id)));
+  const create = () => chapterSheet(ui, null, { done: (id) => ui.open(chapterScreen(id)) });
+  const createFolder = () => folderSheet(ui, null, { done: (id) => ui.open(folderScreen(id)) });
   const [latest] = list;
+  const folderRow = (f: Folder) => {
+    const { length } = chaptersIn(journal, f.id);
+    const size = length ? `${length} ${length === 1 ? 'chapter' : 'chapters'}` : 'Empty';
+    const strip = button(
+      [h('strong', {}, icon('folder'), f.title), h('small', {}, size)],
+      () => ui.open(folderScreen(f.id)),
+      { class: 'chapter c-grey' },
+    );
+    return onHold(strip, () => folderSheet(ui, f));
+  };
   const el = h(
     'div',
     { class: 'screen' },
@@ -29,15 +43,9 @@ export const homeScreen: MakeScreen = (ui) => {
     h(
       'div',
       { class: 'body chapters' },
-      list.map((c) => {
-        const last = entriesOf(journal, c.id).at(-1);
-        const strip = button(
-          [h('strong', {}, c.title), h('small', {}, last ? shortDate(last.date, ui.today()) : 'Empty')],
-          () => ui.open(chapterScreen(c.id)),
-          { class: `chapter c-${c.color}` },
-        );
-        return onHold(strip, () => chapterSheet(ui, c));
-      }),
+      folders(journal).map(folderRow),
+      chapterList(ui, chaptersIn(journal, null)),
+      list.length > 0 && button('New folder', createFolder, { class: 'plain' }),
       list.length === 0 &&
         h(
           'div',
