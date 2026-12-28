@@ -35,6 +35,19 @@ const touch = async (command) => {
     await wait(1500);
   }
 };
+/** Where a point of the page is on the screen, which also has Android's own bar above the page. */
+const onScreen = async (page, { x, y }) => {
+  await page.evaluate(() => {
+    window.addEventListener('pointerdown', (e) => (window.probe = e.clientY * devicePixelRatio), {
+      once: true,
+    });
+  });
+  const probe = 200; // in the bar with the title, where a tap does nothing
+  await touch(`input tap 400 ${probe}`);
+  const [ratio, inPage] = await page.evaluate(() => [devicePixelRatio, window.probe]);
+  assert.ok(inPage >= 0, 'the tap reached the page');
+  return `${Math.round(x * ratio)} ${Math.round(y * ratio + probe - inPage)}`;
+};
 const step = (text) => console.log(`ok  ${text}`);
 
 shell('settings put global hide_error_dialogs 1'); // about other apps that are slow on an emulator
@@ -91,27 +104,22 @@ step('a shared note becomes a chapter');
 
 // ---------- pressing and holding, with a real finger
 const hold = async (what, title) => {
-  const { x, y } = await page
+  const point = await page
     .locator(what)
     .first()
     .evaluate((el) => {
-      window.seen = [];
-      for (const name of [
-        'pointerdown',
-        'pointercancel',
-        'pointerup',
-        'contextmenu',
-        'selectionchange',
-        'click',
-      ])
-        document.addEventListener(name, (e) => window.seen.push(`${name} ${Math.round(e.timeStamp)}`), true);
+      window.held = [];
+      for (const name of ['pointerdown', 'contextmenu', 'pointercancel', 'pointerup', 'click'])
+        el.addEventListener(name, () => window.held.push(name));
       const box = el.getBoundingClientRect();
-      return { x: (box.left + 60) * devicePixelRatio, y: (box.top + 20) * devicePixelRatio };
+      return { x: box.left + 60, y: box.top + 20 };
     });
-  const at = `${Math.round(x)} ${Math.round(y)}`;
+  const at = await onScreen(page, point);
   await touch(`input swipe ${at} ${at} 2500`);
   shot(`4-hold-${what.slice(1)}`);
-  console.log(`    holding ${what}:`, (await page.evaluate(() => window.seen)).join(', '));
+  const held = await page.evaluate(() => window.held);
+  console.log(`    holding ${what}:`, held.join(', '));
+  assert.ok(held.includes('pointerdown'), 'the finger was on it');
   const selected = await page.evaluate(() => {
     const field = document.querySelector('.sheet input.field');
     return `${getSelection()}${field ? field.value.slice(field.selectionStart, field.selectionEnd) : ''}`;
@@ -141,10 +149,10 @@ const low = await text.evaluate((el) => {
   el.blur();
   el.scrollTop = 300;
   const box = el.getBoundingClientRect();
-  return { x: (box.left + 60) * devicePixelRatio, y: (box.bottom - 24) * devicePixelRatio };
+  return { x: box.left + 60, y: box.bottom - 24 };
 });
 await wait(500);
-await touch(`input tap ${Math.round(low.x)} ${Math.round(low.y)}`);
+await touch(`input tap ${await onScreen(page, low)}`);
 await wait(1700);
 shot('5-keyboard');
 assert.match(shell('dumpsys input_method'), /mInputShown=true/, 'the keyboard is there');
