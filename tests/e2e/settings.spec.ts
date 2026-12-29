@@ -90,6 +90,30 @@ test('the first screen says when the backup needs attention, and leads to the re
   await expect(warning).toHaveCount(0);
 });
 
+test('a phone without a connection is no reason to warn on the first screen', async ({ phone, page }) => {
+  await fakeDrive(page);
+  await phone.android(() => {
+    window.android.answers['DriveAuth.authorize'] = () => ({ token: 't' });
+  });
+  await phone.newChapter('Garden');
+  await phone.tap('Back');
+  await phone.tap('Settings');
+  await phone.tap(/^Sign in with Google/);
+  await expect(page.getByText(/Backed up/)).toBeVisible();
+  await phone.restart(); // so that Google is asked again
+  await phone.android(() => {
+    window.android.answers['DriveAuth.authorize'] = () => {
+      throw Object.assign(new Error('Google cannot be reached. Is there a connection?'), { code: 'FAILED' });
+    };
+  });
+  await phone.tap('Settings');
+  await phone.tap('Back up now');
+  await expect(page.getByText('Google cannot be reached')).toBeVisible();
+  await phone.tap('Back');
+  await expect(phone.button(/^Garden/)).toBeVisible();
+  await expect(phone.button(/^Not backed up/)).toHaveCount(0);
+});
+
 test('a failed sign-in is explained', async ({ phone, page }) => {
   await phone.android(() => {
     window.android.answers['DriveAuth.authorize'] = () => {

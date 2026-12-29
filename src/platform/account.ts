@@ -10,6 +10,9 @@ import { type DriveAuthPlugin, errorCode } from './native';
  */
 const UNKNOWN_APP = /failed \(8\)|does not know this app/;
 
+/** What DriveAuth.java says without a connection. */
+const UNREACHABLE = /cannot be reached/;
+
 /** The Google account that JRNL backs up to. */
 export class Account implements Access {
   readonly drive = new DriveApi(this);
@@ -40,7 +43,8 @@ export class Account implements Access {
     } catch (e) {
       if (errorCode(e) === 'TAP')
         throw new DriveError('tap', 'Google wants you to confirm. Tap “Back up now”.');
-      throw new DriveError('failed', e instanceof Error ? e.message : 'Google sign-in failed.');
+      const why = e instanceof Error ? e.message : 'Google sign-in failed.';
+      throw new DriveError(UNREACHABLE.test(why) ? 'offline' : 'failed', why);
     }
   }
   async clear(token: string): Promise<void> {
