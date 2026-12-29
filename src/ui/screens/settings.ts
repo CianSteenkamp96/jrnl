@@ -1,12 +1,11 @@
 import { ENGLISH, type English, LANGUAGES, type Language } from '../../app/settings';
 import type { NewVersion } from '../../app/updates';
 import { readBackup, writeBackup } from '../../domain/backupFile';
-import { shortDate, toDate } from '../../domain/dates';
 import { binned, chapters } from '../../domain/journal';
 import { merge } from '../../domain/merge';
 import { errorCode, giveFile } from '../../platform/native';
 import { button, h } from '../dom';
-import { bar, pickFile, row, toggle } from '../parts';
+import { bar, pickFile, row, timeOf, toggle } from '../parts';
 import { afterProof, guarded, turnOnLock } from '../password';
 import type { MakeScreen, Ui } from '../ui';
 import { binScreen } from './bin';
@@ -50,10 +49,7 @@ function drivePart(ui: Ui) {
   }
   const { state } = sync;
   const last = settings.get('lastSync');
-  const time = last && new Date(last);
-  const backedUp = time
-    ? `Backed up: ${shortDate(toDate(time), ui.today())}, ${time.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' })}`
-    : 'Not backed up yet';
+  const backedUp = last ? `Backed up: ${timeOf(ui, last)}` : 'Not backed up yet';
   return [
     h(
       'p',

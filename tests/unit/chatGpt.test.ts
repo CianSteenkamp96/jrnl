@@ -45,10 +45,14 @@ const loopback = {
     return { query: new URLSearchParams(comeBack(page)).toString() };
   }),
 };
-const open = () => ChatGptAccount.open(storage, loopback, clock);
+/** Lets the app come back on the screen. */
+let comeOnScreen: () => void;
+let onScreen: () => Promise<void>;
+const open = () => ChatGptAccount.open(storage, loopback, clock, () => onScreen());
 
 beforeEach(() => {
   calls = [];
+  onScreen = async () => {};
   clock = new FakeClock();
   storage = new MemoryStorage();
   comeBack = (p) => ({ code: 'c0de', state: p.searchParams.get('state') ?? '', client_id: 'oaiapp_1' });
@@ -135,6 +139,61 @@ describe('connecting', () => {
     const later = await open();
     expect([later.connected, later.email]).toEqual([true, 'zoë@example.com']);
     expect(await later.token()).toBe('access1');
+  });
+
+  test('talks to OpenAI only when the app is back on the screen', async () => {
+    // Android refuses the network to an app that is behind another one, here the browser.
+    const back = new Promise<void>((done) => {
+      comeOnScreen = done;
+    });
+    onScreen = () => back;
+    const account = await open();
+    const connecting = account.connect();
+    await vi.waitFor(() => expect(loopback.open).toHaveBeenCalled());
+    await new Promise((done) => setTimeout(done, 20));
+    expect(sent('/oauth/token')).toEqual([]);
+    comeOnScreen();
+    await connecting;
+    expect(account.connected).toBe(true);
+  });
+  describe('when the network is not back yet', () => {
+    beforeEach(() => vi.useFakeTimers());
+    afterEach(() => vi.useRealTimers());
+    /** Refuses the network this many times. */
+    const refuse = (times: number) => {
+      const works = fetch;
+      const tries = vi.fn(async (...args: Parameters<typeof fetch>) => {
+        if (tries.mock.calls.length <= times) throw new TypeError('Failed to fetch');
+        return works(...args);
+      });
+      vi.stubGlobal('fetch', tries);
+      return tries;
+    };
+    test('tries again for a while, with the same code', async () => {
+      const tries = refuse(3);
+      const account = await open();
+      const connecting = account.connect();
+      await vi.waitFor(() => expect(tries).toHaveBeenCalled());
+      await vi.advanceTimersByTimeAsync(15_000);
+      await connecting;
+      expect(account.connected).toBe(true);
+      expect(tries).toHaveBeenCalledTimes(4);
+      expect(sent('/oauth/token')[0]?.form.code).toBe('c0de');
+    });
+    test('says so in the end', async () => {
+      const tries = refuse(1000);
+      const account = await open();
+      const failed = expect(account.connect()).rejects.toMatchObject({ problem: 'offline' });
+      await vi.waitFor(() => expect(tries).toHaveBeenCalled());
+      await vi.advanceTimersByTimeAsync(20_000);
+      await failed;
+      expect(account.connected).toBe(false);
+    });
+    test('does not ask again when OpenAI said no', async () => {
+      openai['/oauth/token'] = () => ({ status: 400, json: { error: 'invalid_grant' } });
+      await expect((await open()).connect()).rejects.toMatchObject({ problem: 'signin' });
+      expect(sent('/oauth/token')).toHaveLength(1);
+    });
   });
 
   test.each([

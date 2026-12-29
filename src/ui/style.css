@@ -256,6 +256,9 @@ main {
 .chapters > .plain {
   margin: 8px 14px;
 }
+.chapters > .warn {
+  text-align: left;
+}
 
 /* inside a chapter the page has its colour */
 .paper {

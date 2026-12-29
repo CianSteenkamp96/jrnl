@@ -59,6 +59,9 @@ export async function reach(url: string, init: RequestInit): Promise<Response> {
   }
 }
 
+/** How long to wait before each next try, in ms, when the network is not back yet after the browser. */
+const PATIENCE = [250, 500, 1000, 2000, 4000, 6000];
+
 /** The ChatGPT account that Jurno runs on. Kept on this phone only, never in Drive or in an export. */
 export class ChatGptAccount {
   private renewing: Promise<string> | null = null;
@@ -67,6 +70,7 @@ export class ChatGptAccount {
     private readonly storage: Storage,
     private readonly loopback: LoopbackPlugin | null,
     private readonly clock: Clock,
+    private readonly onScreen: () => Promise<void>,
     private saved: Saved,
   ) {}
 
@@ -74,9 +78,12 @@ export class ChatGptAccount {
     storage: Storage,
     loopback: LoopbackPlugin | null,
     clock: Clock,
+    /** Resolves when the app is on the screen, at once if it is. */
+    onScreen: () => Promise<void>,
   ): Promise<ChatGptAccount> {
     const fresh: Saved = { host: `urn:uuid:${crypto.randomUUID()}`, known: null, tokens: null };
-    return new ChatGptAccount(storage, loopback, clock, (await storage.get<Saved>('chatgpt')) ?? fresh);
+    const saved = (await storage.get<Saved>('chatgpt')) ?? fresh;
+    return new ChatGptAccount(storage, loopback, clock, onScreen, saved);
   }
 
   get available() {
@@ -137,7 +144,7 @@ export class ChatGptAccount {
       throw new ModelError('failed', `That did not work. Please try again.${why ? ` (${why})` : ''}`);
     }
 
-    const answer = await this.tokens({
+    const answer = await this.afterBrowser({
       grant_type: 'authorization_code',
       client_id: clientId,
       code,
@@ -152,6 +159,23 @@ export class ChatGptAccount {
     if (!answer.scope?.split(' ').includes(USE_PLAN))
       throw new ModelError('failed', 'JRNL was not allowed to use your ChatGPT plan.');
     await this.save({ known: { clientId, idToken, email: email ?? '' }, tokens: this.lasting(answer) });
+  }
+
+  /**
+   * The answer of the browser comes while the browser is still on top of the app. Android refuses the network to an
+   * app that is not on the screen, and may need a moment to give it back.
+   */
+  private async afterBrowser(form: Record<string, string>): Promise<TokenAnswer> {
+    for (const pause of PATIENCE) {
+      await this.onScreen();
+      try {
+        return await this.tokens(form);
+      } catch (e) {
+        if (!(e instanceof ModelError) || e.problem !== 'offline') throw e;
+      }
+      await new Promise((done) => setTimeout(done, pause));
+    }
+    return this.tokens(form);
   }
 
   private lasting = (a: TokenAnswer) => ({
