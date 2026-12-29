@@ -81,6 +81,8 @@ export interface Native {
   webUpdate: WebUpdatePlugin;
   /** The app went to the background or came back. A question from Android on top of the app does not count. */
   onActive(fn: (active: boolean) => void): void;
+  /** Resolves when the app is on the screen, at once if it is. The page itself does not know: it counts as visible behind the browser too. */
+  onScreen(): Promise<void>;
   /** Something may be about to cover the app; also when it then goes to the background. */
   onPause(fn: () => void): void;
   onBack(fn: () => void): void;
@@ -97,6 +99,16 @@ export const native: Native | null = Capacitor.isNativePlatform()
       loopback: registerPlugin<LoopbackPlugin>('Loopback'),
       webUpdate: registerPlugin<WebUpdatePlugin>('WebUpdate'),
       onActive: (fn) => void App.addListener('appStateChange', ({ isActive }) => fn(isActive)),
+      onScreen: () =>
+        new Promise((done) => {
+          const seen = (state: { isActive: boolean }) => {
+            if (!state.isActive) return;
+            void listening.then((l) => l.remove());
+            done();
+          };
+          const listening = App.addListener('appStateChange', seen);
+          void App.getState().then(seen);
+        }),
       onPause: (fn) => void App.addListener('pause', fn),
       onBack: (fn) => void App.addListener('backButton', fn),
       minimize: () => void App.minimizeApp(),

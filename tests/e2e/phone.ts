@@ -19,7 +19,7 @@ declare global {
 }
 
 const METHODS: Record<string, string[]> = {
-  App: ['minimizeApp'],
+  App: ['minimizeApp', 'getState'],
   Dictation: ['info', 'start', 'stop', 'offline', 'download'],
   DriveAuth: ['authorize', 'clear'],
   Guard: ['available', 'trust', 'check', 'hide'],
@@ -37,6 +37,7 @@ function install(methods: Record<string, string[]>) {
     calls: [],
     writing: 0,
     answers: {
+      'App.getState': () => ({ isActive: true }),
       'Dictation.info': () => ({ available: true, auto: true }),
       'Dictation.offline': () => ({ state: 'ready' }),
       'Guard.available': () => ({ fingerprint: true }),

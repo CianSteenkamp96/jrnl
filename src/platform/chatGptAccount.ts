@@ -62,18 +62,6 @@ export async function reach(url: string, init: RequestInit): Promise<Response> {
 /** How long to wait before each next try, in ms, when the network is not back yet after the browser. */
 const PATIENCE = [250, 500, 1000, 2000, 4000, 6000];
 
-/** Resolves when the app is on the screen, at once if it is. */
-export const pageOnScreen = () =>
-  new Promise<void>((done) => {
-    const look = () => {
-      if (document.hidden) return;
-      document.removeEventListener('visibilitychange', look);
-      done();
-    };
-    document.addEventListener('visibilitychange', look);
-    look();
-  });
-
 /** The ChatGPT account that Jurno runs on. Kept on this phone only, never in Drive or in an export. */
 export class ChatGptAccount {
   private renewing: Promise<string> | null = null;
@@ -90,7 +78,8 @@ export class ChatGptAccount {
     storage: Storage,
     loopback: LoopbackPlugin | null,
     clock: Clock,
-    onScreen: () => Promise<void> = pageOnScreen,
+    /** Resolves when the app is on the screen, at once if it is. */
+    onScreen: () => Promise<void>,
   ): Promise<ChatGptAccount> {
     const fresh: Saved = { host: `urn:uuid:${crypto.randomUUID()}`, known: null, tokens: null };
     const saved = (await storage.get<Saved>('chatgpt')) ?? fresh;

@@ -223,3 +223,22 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await page.screenshot({ path: `shots/${colorScheme}-9-home.png` });
   });
 }
+
+test('connecting goes on when the app is back from behind the browser', async ({ phone, page }) => {
+  await fakeOpenAi(phone);
+  await phone.android(() => {
+    window.android.answers['App.getState'] = () => ({ isActive: false });
+  });
+  let asked = 0;
+  page.on('request', (r) => {
+    if (r.url().includes('/oauth/token')) asked++;
+  });
+  await phone.tap('Ask Jurno');
+  await phone.tap(/^Connect ChatGPT/);
+  await expect.poll(async () => (await phone.calls('App.getState')).length).toBe(1);
+  await page.clock.runFor(5000);
+  expect(asked).toBe(0);
+  await phone.emit('App', 'appStateChange', { isActive: true });
+  await expect(phone.button(/^Connect ChatGPT/)).toHaveCount(0);
+  expect(asked).toBe(1);
+});

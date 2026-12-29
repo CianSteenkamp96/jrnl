@@ -33,7 +33,7 @@ async function start(root: HTMLElement) {
     JournalStore.open(storage, clock),
     AppLock.open(storage, clock),
     Settings.open(storage, navigator.language),
-    ChatGptAccount.open(storage, native?.loopback ?? null, clock),
+    ChatGptAccount.open(storage, native?.loopback ?? null, clock, native?.onScreen ?? (async () => {})),
   ]);
   const account = new Account(native?.driveAuth ?? null, settings, store);
   const uploads = new Uploads(storage);
