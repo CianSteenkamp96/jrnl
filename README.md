@@ -18,7 +18,7 @@ Open the file when it is downloaded. The first time, Android asks whether your b
 - **Dictation** in English, Afrikaans and Dutch.
 - **Import from ColorNote**, one note at a time, with a preview.
 - **Jurno**, if you want: an AI that answers questions about what you wrote, and names the entries it got that from. It runs on your own ChatGPT Plus or Pro plan.
-- **Google Drive**, if you want: a JRNL folder with a text file per chapter that you can read anywhere, and a data file that keeps your devices the same.
+- **Google Drive**, if you want: a JRNL folder with a text file per chapter that you can read anywhere, and a data file that keeps your devices the same. The first screen says so when the backup needs attention.
 - **A password and fingerprint** on the app, on single chapters, or on both, if you want. It is one password for everything.
 - **Deleting** an entry or a whole chapter: open it and tap the bin, or press and hold it in the list. The bin in Settings keeps it for 30 days.
 - Search, export, and updates from the Settings screen.

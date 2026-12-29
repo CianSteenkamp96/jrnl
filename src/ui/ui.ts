@@ -1,4 +1,5 @@
 import type { AppLock } from '../app/appLock';
+import type { BackupWatch } from '../app/backupWatch';
 import type { Dictator } from '../app/dictator';
 import type { DriveSync } from '../app/driveSync';
 import type { JournalStore } from '../app/journalStore';
@@ -22,6 +23,7 @@ export interface Services {
   settings: Settings;
   lock: AppLock;
   sync: DriveSync;
+  backupWatch: BackupWatch;
   account: Account;
   updates: Updates;
   chatGpt: ChatGptAccount;

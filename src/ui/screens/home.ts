@@ -3,7 +3,7 @@ import { chapterList } from '../chapterList';
 import { chapterSheet } from '../chapterSheet';
 import { button, h, icon, iconButton, onHold } from '../dom';
 import { folderSheet } from '../folderSheet';
-import { writeToday } from '../parts';
+import { timeOf, writeToday } from '../parts';
 import type { MakeScreen } from '../ui';
 import { chapterScreen } from './chapter';
 import { entryScreen } from './entry';
@@ -28,6 +28,10 @@ export const homeScreen: MakeScreen = (ui) => {
     );
     return onHold(strip, () => folderSheet(ui, f));
   };
+  const { warning } = ui.services.backupWatch;
+  const late = warning?.since
+    ? `Not backed up since ${timeOf(ui, warning.since).replace('Today', 'today')}`
+    : 'Not backed up yet';
   const el = h(
     'div',
     { class: 'screen' },
@@ -43,6 +47,7 @@ export const homeScreen: MakeScreen = (ui) => {
     h(
       'div',
       { class: 'body chapters' },
+      warning && button(late, () => ui.open(settingsScreen), { class: 'plain warn' }),
       folders(journal).map(folderRow),
       chapterList(ui, chaptersIn(journal, null)),
       list.length > 0 && button('New folder', createFolder, { class: 'plain' }),

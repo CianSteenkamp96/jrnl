@@ -1,5 +1,6 @@
 // Pieces that several screens share.
 
+import { shortDate, toDate } from '../domain/dates';
 import {
   BIN_DAYS,
   type Chapter,
@@ -14,6 +15,13 @@ import type { Ui } from './ui';
 
 export const bar = (ui: Ui, title: string, ...actions: HTMLElement[]) =>
   h('header', { class: 'bar' }, iconButton('back', 'Back', ui.back), h('h1', {}, title), actions);
+
+/** A moment as "Today, 14:05" or "27 Dec, 14:05". */
+export const timeOf = (ui: Ui, moment: number) => {
+  const time = new Date(moment);
+  const clock = time.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  return `${shortDate(toDate(time), ui.today())}, ${clock}`;
+};
 
 export const writeToday = (click: () => void) =>
   button([icon('pen'), 'Write today'], click, { class: 'fab' });

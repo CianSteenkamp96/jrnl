@@ -1,6 +1,7 @@
 // Puts the app together: the real clock, disk, Drive and Android behind the screens.
 
 import { AppLock } from './app/appLock';
+import { BackupWatch } from './app/backupWatch';
 import { Dictator } from './app/dictator';
 import { DriveSync } from './app/driveSync';
 import { JournalStore } from './app/journalStore';
@@ -38,8 +39,11 @@ async function start(root: HTMLElement) {
   const uploads = new Uploads(storage);
   const sync = new DriveSync(store, account.drive, clock, uploads, settings.get('lastSync'), (state) => {
     if (state.status === 'idle' && account.email) void settings.set({ lastSync: state.lastSync });
+    backupWatch.synced(state);
     ui.refresh();
   });
+  const backupWatch = new BackupWatch(settings, store, sync, clock);
+  store.subscribe(backupWatch.changed); // before the screens, which show what it found
   const latest = async () => {
     const res = await fetch(LATEST);
     if (!res.ok) throw new Error(`GitHub gave an error (${res.status}).`);
@@ -64,6 +68,7 @@ async function start(root: HTMLElement) {
       settings,
       lock,
       sync,
+      backupWatch,
       account,
       updates,
       chatGpt,

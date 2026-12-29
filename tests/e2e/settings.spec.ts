@@ -53,6 +53,43 @@ test('when Google wants a tap, the app says so and does not open anything by its
   await expect(page.getByText('Google wants you to confirm')).toBeVisible();
 });
 
+test('the first screen says when the backup needs attention, and leads to the reason', async ({
+  phone,
+  page,
+}) => {
+  await fakeDrive(page);
+  await phone.android(() => {
+    window.android.answers['DriveAuth.authorize'] = () => ({ token: 't' });
+  });
+  await phone.newChapter('Garden');
+  await phone.tap('Back');
+  await phone.tap('Settings');
+  await phone.tap(/^Sign in with Google/);
+  await expect(page.getByText(/Backed up/)).toBeVisible();
+  await phone.tap('Back');
+  await expect(phone.button(/^Garden/)).toBeVisible();
+  const warning = phone.button(/^Not backed up since/);
+  await expect(warning).toHaveCount(0);
+
+  await page.route(/googleapis\.com/, (route) =>
+    route.fulfill({ status: 403, body: 'storageQuotaExceeded' }),
+  );
+  await phone.write('Dug.');
+  await phone.tap('Back');
+  await page.clock.runFor(15_000);
+  await expect(warning).toBeVisible();
+  await warning.click();
+  await expect(page.getByText('Your Google Drive is full.')).toBeVisible();
+
+  await page.unroute(/googleapis\.com/);
+  await fakeDrive(page);
+  await phone.tap('Back up now');
+  await expect(page.getByText('Your Google Drive is full.')).toHaveCount(0);
+  await phone.tap('Back');
+  await expect(phone.button(/^Garden/)).toBeVisible();
+  await expect(warning).toHaveCount(0);
+});
+
 test('a failed sign-in is explained', async ({ phone, page }) => {
   await phone.android(() => {
     window.android.answers['DriveAuth.authorize'] = () => {

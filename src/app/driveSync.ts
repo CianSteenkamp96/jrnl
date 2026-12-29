@@ -27,6 +27,8 @@ function fingerprint(text: string): string {
  */
 export class DriveSync {
   state: SyncState;
+  /** What went wrong the last time. Stays during the next try, until a sync works. */
+  trouble: SyncProblem | null = null;
   private running: Promise<void> | null = null;
   private again: Promise<void> | null = null;
 
@@ -66,9 +68,11 @@ export class DriveSync {
     this.set({ status: 'syncing', lastSync });
     try {
       await this.exchange();
+      this.trouble = null;
       this.set({ status: 'idle', lastSync: this.clock.now() });
     } catch (e) {
       const problem = e instanceof DriveError ? e.problem : 'failed';
+      this.trouble = problem;
       this.set({ status: 'problem', problem, message: e instanceof Error ? e.message : String(e), lastSync });
     }
   }
