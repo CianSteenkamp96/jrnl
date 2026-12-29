@@ -27,7 +27,7 @@ There are no reminders, streaks or word counts.
 
 ## Your words
 
-The journal is kept on your phone. It only leaves the phone when you sign in to Google Drive, and then it goes straight to your own Drive. JRNL can only see the files that it made there. There is no server in between.
+The journal is kept on your phone. It only leaves the phone when you sign in to Google Drive, and then it goes straight to your own Drive. JRNL can only see the files that it made there. There is no server in between. More in [Privacy](docs/privacy.md).
 
 When you ask Jurno something, the entries that you ask about go to OpenAI. The app asks OpenAI not to store them. Without a question, nothing goes there.
 
