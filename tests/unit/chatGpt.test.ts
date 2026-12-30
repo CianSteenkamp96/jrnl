@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { ChatGptAccount } from '../../src/platform/chatGptAccount';
 import { ChatGptModel } from '../../src/platform/chatGptModel';
+import type { HttpRequest } from '../../src/platform/native';
 import { FakeClock, MemoryStorage } from './fakes';
 
 interface Call {
@@ -358,6 +359,84 @@ describe('asking', () => {
       sse: [{ type: 'response.refusal.delta', delta: 'I cannot help' }, { type: 'response.completed' }],
     });
     expect(await ask(await ready())).toBe('I cannot help');
+  });
+  describe('when the page may not read what OpenAI answers', () => {
+    const viaPage = () => calls.length;
+    /** Android's own way out: gives the body as text, or as an object when it is JSON. */
+    let android: ReturnType<typeof vi.fn<(o: HttpRequest) => Promise<{ status: number; data: unknown }>>>;
+    let blocked: string[];
+    const readyWithAndroid = async () => {
+      const account = await open();
+      await account.connect();
+      calls = [];
+      const page = globalThis.fetch;
+      vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+        const res = await page(url, init);
+        if (blocked.some((end) => url.endsWith(end))) throw new TypeError('Failed to fetch');
+        return res;
+      });
+      return new ChatGptModel(account, storage, { request: android });
+    };
+    beforeEach(() => {
+      blocked = ['/v1/models', '/v1/responses'];
+      android = vi.fn(async ({ url, headers, data }: HttpRequest) => {
+        const key = Object.keys(openai).find((k) => url.endsWith(k)) ?? '';
+        const call = {
+          url,
+          auth: headers.Authorization ?? null,
+          form: {},
+          json: data ? JSON.parse(data) : null,
+        };
+        const { status = 200, json, sse } = openai[key]?.(call) ?? {};
+        return { status, data: sse ? sse.map((e) => `data: ${JSON.stringify(e)}`).join('\n\n') : json };
+      });
+    });
+
+    test('Android asks instead, and from then on right away', async () => {
+      const model = await readyWithAndroid();
+      expect(await ask(model)).toBe('Héllo');
+      expect(viaPage()).toBe(1); // only the list: a question that is asked twice counts twice
+      expect(android.mock.calls.map(([o]) => [o.method, o.url, o.headers.Authorization])).toEqual([
+        ['GET', 'https://api.openai.com/v1/models', 'Bearer access1'],
+        ['POST', 'https://api.openai.com/v1/responses', 'Bearer access1'],
+      ]);
+      expect(android.mock.lastCall?.[0].headers['Content-Type']).toBe('application/json');
+      expect(JSON.parse(android.mock.lastCall?.[0].data ?? '')).toMatchObject({ model: 'big', stream: true });
+    });
+    test('Android is left alone when the page gets its answer', async () => {
+      blocked = [];
+      expect(await ask(await readyWithAndroid())).toBe('Héllo');
+      expect(android).not.toHaveBeenCalled();
+    });
+    test('an error is explained as always, and a refused token is renewed', async () => {
+      const model = await readyWithAndroid();
+      const works = openai['/v1/models'];
+      openai['/v1/models'] = (call) =>
+        call.auth === 'Bearer access1' ? { status: 401, json: { detail: 'no' } } : (works?.(call) ?? {});
+      openai['/v1/responses'] = () => ({
+        status: 403,
+        json: error('subscription_sharing_user_not_eligible'),
+      });
+      await expect(ask(model)).rejects.toThrow(/Plus or Pro/);
+    });
+    test('says what Android ran into when that does not work either', async () => {
+      const model = await readyWithAndroid();
+      android.mockRejectedValueOnce(Object.assign(new Error('x'), { code: 'UnknownHostException' }));
+      await expect(model.list()).rejects.toMatchObject({
+        problem: 'offline',
+        message: 'There is no connection. (UnknownHostException)',
+      });
+    });
+    test('an answer can be stopped while Android waits for it', async () => {
+      const model = await readyWithAndroid();
+      await model.list();
+      android.mockReturnValueOnce(new Promise(() => {}));
+      const stop = new AbortController();
+      const answer = model.answer({ ...request(), signal: stop.signal }, () => {});
+      await vi.waitFor(() => expect(android).toHaveBeenCalledTimes(2));
+      stop.abort();
+      await expect(answer).rejects.toMatchObject({ name: 'AbortError' });
+    });
   });
   test('another account has its own models', async () => {
     const account = await open();

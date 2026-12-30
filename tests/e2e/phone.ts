@@ -20,6 +20,7 @@ declare global {
 
 const METHODS: Record<string, string[]> = {
   App: ['minimizeApp', 'getState'],
+  CapacitorHttp: ['request'],
   Dictation: ['info', 'start', 'stop', 'offline', 'download'],
   DriveAuth: ['authorize', 'clear'],
   Guard: ['available', 'trust', 'check', 'hide'],

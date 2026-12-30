@@ -199,6 +199,39 @@ test('Settings shows the connection, the model, and can disconnect', async ({ ph
   await expect(phone.button(/^Connect ChatGPT/)).toBeVisible();
 });
 
+test('Android asks OpenAI when the page does not get through', async ({ phone, page }) => {
+  await fakeOpenAi(phone);
+  await page.route('https://api.openai.com/**', (route) => route.abort());
+  await phone.tap('Back');
+  await phone.tap('Settings');
+  await phone.android(() => {
+    window.android.answers['CapacitorHttp.request'] = () => {
+      throw { code: 'SSLHandshakeException' };
+    };
+  });
+  await phone.tap(/^Connect ChatGPT/);
+  const problem = phone.button(/^Model There is no connection. \(SSLHandshakeException\)/);
+  await expect(problem).toBeVisible(); // all of it, also why
+
+  await phone.android(() => {
+    window.android.answers['CapacitorHttp.request'] = ({ url }: { url: string }) => {
+      const models = [{ slug: 'big', display_name: 'Big', visibility: 'list' }];
+      if (url.endsWith('/models')) return { status: 200, data: { models } };
+      const events = [
+        { type: 'response.output_text.delta', delta: 'You planted garlic [#1].' },
+        { type: 'response.completed' },
+      ];
+      return { status: 200, data: events.map((e) => `data: ${JSON.stringify(e)}`).join('\n\n') };
+    };
+  });
+  await problem.click();
+  await expect(phone.field('Model')).toHaveValue('big');
+  await phone.tap('Back');
+  await phone.tap('Ask Jurno');
+  await ask(phone, 'What did I do?');
+  await expect(page.getByText('You planted garlic')).toBeVisible();
+});
+
 for (const colorScheme of ['light', 'dark'] as const) {
   test(`pictures in ${colorScheme}, to look at`, async ({ phone, page }) => {
     test.skip(!process.env.SHOTS, 'only when asked');
