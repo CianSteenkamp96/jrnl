@@ -3,7 +3,10 @@
 source /repo/docker/start.sh
 (
   cd android
-  ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug --console=plain -q
+  ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug --console=plain -q || {
+    grep -h -B1 -A5 "<failure" app/build/test-results/testDebugUnitTest/*.xml
+    exit 1
+  }
   cp app/build/outputs/apk/debug/app-debug.apk ../app.apk
   ./gradlew :app:assembleDebug --console=plain -q -PappVersion=99.0.0
   cp app/build/outputs/apk/debug/app-debug.apk ../update.apk

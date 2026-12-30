@@ -141,27 +141,25 @@ public class StreamingRequestTest {
         }
     }
 
+    /** Android also ends it when nothing comes any more, unlike the Java here; tests/device looks at that. */
     @Test(timeout = 10_000)
-    public void canBeStoppedWhileItWaits() throws Exception {
-        BlockingQueue<String> never = new LinkedBlockingQueue<>();
+    public void handsNothingOverAfterItWasStopped() throws Exception {
         String url = serve((out) -> {
             write(out, HEAD);
             chunk(out, "half");
-            never.poll(20, TimeUnit.SECONDS);
+            while (got.size() < 2) Thread.sleep(20);
+            new Thread(request::stop).start(); // in the Java here, hanging up waits for the reading to end
+            Thread.sleep(200);
+            chunk(out, "too late");
+            write(out, "0\r\n\r\n");
         });
-        new Thread(() -> {
-            try {
-                while (got.size() < 2) Thread.sleep(20);
-            } catch (InterruptedException e) {
-                return;
-            }
-            request.stop();
-        }).start();
         try {
             request.run(url, "GET", Collections.emptyMap(), null, answer);
             fail("it went on");
         } catch (IOException stopped) {
-            assertEquals(2, got.size());
+            assertEquals("status 200", next());
+            assertEquals("half", next());
+            assertTrue(got.isEmpty());
         }
     }
 

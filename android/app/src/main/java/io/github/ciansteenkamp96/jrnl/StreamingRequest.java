@@ -48,7 +48,10 @@ class StreamingRequest {
             try (InputStream in = status < 400 ? c.getInputStream() : c.getErrorStream()) {
                 if (in == null) return;
                 byte[] part = new byte[65536];
-                for (int n; (n = in.read(part)) >= 0; ) if (n > 0) answer.part(part, n);
+                for (int n; (n = in.read(part)) >= 0; ) {
+                    checkStopped();
+                    if (n > 0) answer.part(part, n);
+                }
             }
         } finally {
             c.disconnect();
