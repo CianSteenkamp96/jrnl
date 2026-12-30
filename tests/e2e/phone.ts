@@ -20,12 +20,12 @@ declare global {
 
 const METHODS: Record<string, string[]> = {
   App: ['minimizeApp', 'getState'],
-  CapacitorHttp: ['request'],
   Dictation: ['info', 'start', 'stop', 'offline', 'download'],
   DriveAuth: ['authorize', 'clear'],
   Guard: ['available', 'trust', 'check', 'hide'],
   Loopback: ['listen', 'open'],
   SharedText: ['take'],
+  Stream: ['start', 'stop'],
   Updater: ['install'],
   WebUpdate: ['info', 'install', 'restart', 'ready'],
   Filesystem: ['writeFile', 'readFile'],
@@ -43,6 +43,19 @@ function install(methods: Record<string, string[]>) {
       'Dictation.offline': () => ({ state: 'ready' }),
       'Guard.available': () => ({ fingerprint: true }),
       'WebUpdate.info': () => ({ native: 'n1' }),
+      // Through the page, so that a test can answer with page.route().
+      'Stream.start': async ({ id, url, method, headers, body }: Record<string, string>) => {
+        const res = await fetch(url as string, { method, headers: headers as never, body }).catch(() => {
+          throw { code: 'UnknownHostException' };
+        });
+        const bytes = new Uint8Array(await res.arrayBuffer());
+        const data = btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join(''));
+        setTimeout(() => {
+          android.emit('Stream', 'part', { id, data });
+          android.emit('Stream', 'end', { id });
+        });
+        return { status: res.status };
+      },
       'Filesystem.writeFile': () => ({ uri: 'file:///cache/x' }),
     },
     emit: (plugin, event, data = {}) => {

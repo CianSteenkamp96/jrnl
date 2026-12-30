@@ -13,6 +13,7 @@ import { Uploads } from './app/uploads';
 import { toDate } from './domain/dates';
 import { without } from './domain/journal';
 import { Account } from './platform/account';
+import { androidFetch } from './platform/androidFetch';
 import { ChatGptAccount } from './platform/chatGptAccount';
 import { ChatGptModel } from './platform/chatGptModel';
 import { openStorage } from './platform/idbStorage';
@@ -51,7 +52,7 @@ async function start(root: HTMLElement) {
     return { tag: tag_name, assets: (assets ?? []).map(({ name }) => name) };
   };
   const updates = new Updates(__APP_VERSION__, latest, storage, clock);
-  const models = new ChatGptModel(chatGpt, storage, native?.http);
+  const models = new ChatGptModel(chatGpt, storage, native ? androidFetch(native.stream) : undefined);
   const chats = await JurnoChats.open(storage, {
     model: models,
     journal: () => without(store.journal, (id) => lock.isClosed(id)),

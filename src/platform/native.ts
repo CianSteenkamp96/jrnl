@@ -2,7 +2,7 @@
 // In a browser, which is only used for development, `native` is null.
 
 import { App } from '@capacitor/app';
-import { Capacitor, CapacitorHttp, type PluginListenerHandle, registerPlugin } from '@capacitor/core';
+import { Capacitor, type PluginListenerHandle, registerPlugin } from '@capacitor/core';
 import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
 import type { Storage } from '../app/ports';
@@ -70,27 +70,30 @@ export interface LoopbackPlugin {
   /** Opens the page. Gives the query that the browser came back with. */
   open(options: { url: string }): Promise<{ query: string }>;
 }
-export interface HttpRequest {
-  method: string;
-  url: string;
-  headers: Record<string, string>;
-  data?: string;
-  /** In ms. Without these Android waits for ever. */
-  connectTimeout: number;
-  readTimeout: number;
-}
-/** Part of Capacitor: a request by Android instead of by the page, so the rules for web pages do not count. */
-export interface HttpPlugin {
-  /** Only gives the whole answer, at the end: JSON as an object, anything else as text. */
-  request(options: HttpRequest): Promise<{ status: number; data: unknown }>;
+/** Stream.java: a request by Android, so the rules for web pages do not count. The answer comes in while it is made. */
+export interface StreamPlugin
+  extends Listen<{
+    /** `data`: bytes, in base64. */
+    part: { id: string; data: string };
+    end: { id: string; problem?: string };
+  }> {
+  /** Resolves when the answer begins. Rejects with what went wrong as code. */
+  start(options: {
+    id: string;
+    url: string;
+    method: string;
+    headers: Record<string, string>;
+    body?: string;
+  }): Promise<{ status: number }>;
+  stop(options: { id: string }): Promise<void>;
 }
 
 export interface Native {
-  http: HttpPlugin;
   dictation: DictationPlugin;
   driveAuth: DriveAuthPlugin;
   guard: GuardPlugin;
   sharedText: SharedTextPlugin;
+  stream: StreamPlugin;
   updater: UpdaterPlugin;
   loopback: LoopbackPlugin;
   webUpdate: WebUpdatePlugin;
@@ -106,11 +109,11 @@ export interface Native {
 
 export const native: Native | null = Capacitor.isNativePlatform()
   ? {
-      http: CapacitorHttp,
       dictation: registerPlugin<DictationPlugin>('Dictation'),
       driveAuth: registerPlugin<DriveAuthPlugin>('DriveAuth'),
       guard: registerPlugin<GuardPlugin>('Guard'),
       sharedText: registerPlugin<SharedTextPlugin>('SharedText'),
+      stream: registerPlugin<StreamPlugin>('Stream'),
       updater: registerPlugin<UpdaterPlugin>('Updater'),
       loopback: registerPlugin<LoopbackPlugin>('Loopback'),
       webUpdate: registerPlugin<WebUpdatePlugin>('WebUpdate'),

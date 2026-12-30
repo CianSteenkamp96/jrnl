@@ -2,6 +2,7 @@
 // CI runs it (see .github/workflows/ci.yml). It needs adb, the app installed, UPDATE_APK and WEB_UPDATE.
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { APP, adb, connect, disconnect, onePage, open, shell, wait } from './connect.mjs';
 
 mkdirSync('shots', { recursive: true });
@@ -216,6 +217,70 @@ assert.equal(
 assert.equal((await plugin(page, 'Guard', 'available')).fingerprint, false);
 assert.equal((await plugin(page, 'Guard', 'check')).code, 'CHANGED');
 step('Drive, updates and fingerprint refuse what they should');
+
+// ---------- an answer that comes in slowly, as from an AI, and from a server that web pages may not read
+const server = createServer((request, response) => {
+  let sent = '';
+  request.setEncoding('utf8').on('data', (more) => (sent += more));
+  request.on('end', async () => {
+    const answer = Buffer.from(`${request.headers.authorization} ${sent} Zoë`);
+    response.writeHead(request.url === '/full' ? 429 : 200, { 'Content-Type': 'text/event-stream' });
+    for (let at = 0; at < answer.length && !response.destroyed; at += 9) {
+      response.write(answer.subarray(at, at + 9)); // the last cut is in the middle of the ë
+      await wait(400);
+    }
+    if (request.url === '/broken') response.destroy();
+    else if (request.url !== '/endless') response.end();
+  });
+  response.on('close', () => closed.push(request.url));
+});
+const closed = [];
+await new Promise((done) => server.listen(0, '127.0.0.1', done));
+adb('reverse', 'tcp:4999', `tcp:${server.address().port}`);
+const stream = (path, stopAfter = 0) =>
+  page.evaluate(
+    async ([url, stopAfter]) => {
+      const { Stream } = window.Capacitor.Plugins;
+      const id = crypto.randomUUID();
+      const parts = [];
+      const times = [];
+      let done;
+      const end = new Promise((resolve) => (done = resolve));
+      const listeners = await Promise.all([
+        Stream.addListener('part', (e) => {
+          if (e.id !== id) return;
+          parts.push(...Array.from(atob(e.data), (c) => c.charCodeAt(0)));
+          times.push(performance.now());
+          if (times.length === stopAfter) Stream.stop({ id });
+        }),
+        Stream.addListener('end', (e) => e.id === id && done(e.problem ?? 'complete')),
+      ]);
+      const headers = { Authorization: 'Bearer x', 'Content-Type': 'application/json' };
+      const body = '{"q":"één"}';
+      const { status } = await Stream.start({ id, url, method: 'POST', headers, body });
+      const problem = await Promise.race([end, new Promise((r) => setTimeout(r, 15_000, 'no end'))]);
+      for (const l of listeners) await l.remove();
+      const text = new TextDecoder().decode(new Uint8Array(parts));
+      return { status, text, problem, parts: times.length, took: times.at(-1) - times[0] };
+    },
+    [`http://127.0.0.1:4999${path}`, stopAfter],
+  );
+const [slow, full, broken] = await Promise.all(['/', '/full', '/broken'].map((path) => stream(path)));
+console.log('    streamed:', JSON.stringify(slow));
+assert.deepEqual([slow.status, slow.text, slow.problem], [200, 'Bearer x {"q":"één"} Zoë', 'complete']);
+assert.ok(slow.parts >= 3 && slow.took > 700, 'the parts came one by one, not all at the end');
+assert.deepEqual([full.status, full.problem], [429, 'complete']);
+assert.match(broken.problem, /Exception$/);
+const halted = await stream('/endless', 2);
+assert.match(halted.problem, /Exception$/);
+await wait(1000);
+assert.ok(closed.includes('/endless'), 'stopping hangs up');
+const refused = (options) =>
+  plugin(page, 'Stream', 'start', { id: 'r', method: 'GET', headers: {}, ...options });
+assert.equal((await refused({ url: 'http://example.com/' })).code, 'URL');
+assert.match((await refused({ url: 'https://nothing.invalid/' })).code, /UnknownHostException/);
+server.close();
+step('Android hands over an answer while it comes in, and can be stopped');
 
 // ---------- signing in through the browser, which here goes straight to where a sign-in ends
 shell('am set-debug-app --persistent com.android.chrome'); // so that it reads this file

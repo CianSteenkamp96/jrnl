@@ -16,6 +16,7 @@ public class MainActivity extends BridgeActivity {
         registerPlugin(Guard.class);
         registerPlugin(Loopback.class);
         registerPlugin(SharedText.class);
+        registerPlugin(Stream.class);
         registerPlugin(Updater.class);
         registerPlugin(WebUpdate.class);
         File pages = WebUpdate.pages(this);

@@ -276,51 +276,78 @@ test('Settings shows the connection, the model, and can disconnect', async ({ ph
   await expect(phone.button(/^Connect ChatGPT/)).toBeVisible();
 });
 
-test('Android asks OpenAI when the page does not get through', async ({ phone, page }) => {
+test('Settings says why there are no models, and tries again', async ({ phone }) => {
   await fakeOpenAi(phone);
-  await page.route('https://api.openai.com/**', (route) => route.abort());
   await phone.tap('Back');
   await phone.tap('Settings');
   await phone.android(() => {
-    window.android.answers['CapacitorHttp.request'] = () => {
+    const { answers } = window.android;
+    const works = answers['Stream.start'] as never;
+    answers['Stream.start'] = () => {
       throw { code: 'SSLHandshakeException' };
     };
+    Object.assign(window, {
+      repair: () => {
+        answers['Stream.start'] = works;
+      },
+    });
   });
   await phone.tap(/^Connect ChatGPT/);
   const problem = phone.button(/^Model There is no connection. \(SSLHandshakeException\)/);
   await expect(problem).toBeVisible(); // all of it, also why
-
-  await phone.android(() => {
-    window.android.answers['CapacitorHttp.request'] = ({ url }: { url: string }) => {
-      const models = [{ slug: 'big', display_name: 'Big', visibility: 'list' }];
-      if (url.endsWith('/models')) return { status: 200, data: { models } };
-      const events = [
-        { type: 'response.output_text.delta', delta: 'You planted garlic [#1].' },
-        { type: 'response.completed' },
-      ];
-      return { status: 200, data: events.map((e) => `data: ${JSON.stringify(e)}`).join('\n\n') };
-    };
-  });
+  await phone.android(() => (window as unknown as { repair(): void }).repair());
   await problem.click();
   await expect(phone.field('Model')).toHaveValue('big');
-  await phone.tap('Back');
+});
+
+test('an answer shows word by word, while it comes in', async ({ phone, page }) => {
+  await fakeOpenAi(phone);
   await phone.tap('Ask Jurno');
+  await phone.tap('Connect ChatGPT');
+  await expect(phone.field('Question')).toBeVisible();
+  await phone.android(() => {
+    const works = window.android.answers['Stream.start'] as (o: never) => unknown;
+    window.android.answers['Stream.start'] = (o: { id: string; url: string }) => {
+      if (o.url.endsWith('/models')) return works(o as never);
+      Object.assign(window, { asked: o.id });
+      return { status: 200 };
+    };
+  });
+  const say = (delta: string | null) =>
+    phone.android((delta) => {
+      const { asked: id } = window as unknown as { asked: string };
+      const type = delta === null ? 'response.completed' : 'response.output_text.delta';
+      const data = btoa(`data: ${JSON.stringify({ type, delta })}\n\n`);
+      window.android.emit('Stream', 'part', { id, data });
+      if (delta === null) window.android.emit('Stream', 'end', { id });
+    }, delta);
   await ask(phone, 'What did I do?');
-  await expect(page.getByText('You planted garlic')).toBeVisible();
+  await expect.poll(async () => (await phone.calls('Stream.start')).length).toBeGreaterThan(1);
+  await say('You planted ');
+  await expect(page.locator('.answer')).toHaveText('You planted ');
+  await expect(phone.button('Stop the answer')).toBeVisible();
+  await say('garlic [#1].');
+  await expect(page.locator('.answer')).toHaveText(/You planted garlic .*10 Dec/);
+  await say(null);
+  await expect(phone.button('Ask')).toBeVisible();
+
+  await ask(phone, 'And then?');
+  await expect.poll(async () => (await phone.calls('Stream.start')).length).toBeGreaterThan(2);
+  await say('It rai');
+  await expect(page.getByText('It rai')).toBeVisible();
+  await phone.tap('Stop the answer');
+  await expect(phone.button('Ask')).toBeVisible();
+  await expect(page.getByText('It rai')).toBeVisible();
+  expect(await phone.calls('Stream.stop')).toHaveLength(1);
 });
 
 test('a long answer that comes in one piece does not hold up the app', async ({ phone, page }) => {
   await fakeOpenAi(phone);
-  await page.route('https://api.openai.com/**', (route) => route.abort());
-  await phone.android(() => {
-    window.android.answers['CapacitorHttp.request'] = ({ url }: { url: string }) => {
-      const models = [{ slug: 'big', display_name: 'Big', visibility: 'list' }];
-      if (url.endsWith('/models')) return { status: 200, data: { models } };
-      const deltas = Array.from({ length: 5000 }, (_, i) => (i % 20 ? 'word ' : '\n• point [#1] '));
-      const events = [...deltas, 'The end.'].map((delta) => ({ type: 'response.output_text.delta', delta }));
-      const all = [...events, { type: 'response.completed' }];
-      return { status: 200, data: all.map((e) => `data: ${JSON.stringify(e)}`).join('\n\n') };
-    };
+  await page.route('https://api.openai.com/v1/responses', (route) => {
+    const deltas = Array.from({ length: 5000 }, (_, i) => (i % 20 ? 'word ' : '\n• point [#1] '));
+    const events = [...deltas, 'The end.'].map((delta) => ({ type: 'response.output_text.delta', delta }));
+    const all = [...events, { type: 'response.completed' }];
+    return route.fulfill({ body: all.map((e) => `data: ${JSON.stringify(e)}`).join('\n\n') });
   });
   await phone.tap('Ask Jurno');
   await phone.tap('Connect ChatGPT');
