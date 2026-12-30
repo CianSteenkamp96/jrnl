@@ -154,17 +154,6 @@ describe('a lock on a chapter', () => {
     expect(lock.isClosed('a')).toBe(true);
   });
 
-  test('tells which chapters closed', async () => {
-    const lock = await start();
-    const closed: string[][] = [];
-    lock.onClosed = (ids) => closed.push(ids);
-    lock.openChapter('a');
-    lock.keepOpen(['a']);
-    lock.keepOpen([]);
-    lock.keepOpen([]);
-    expect(closed).toEqual([['a']]);
-  });
-
   test('closes after a minute away, not before', async () => {
     const lock = await start();
     lock.openChapter('a');

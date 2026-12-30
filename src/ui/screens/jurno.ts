@@ -1,37 +1,39 @@
-import type { Message } from '../../app/jurnoChat';
-import { type DateText, longDate, shortDate } from '../../domain/dates';
-import { chapters, entryOn } from '../../domain/journal';
-import { PERIODS, parseAnswer, period, type Scope, type Source } from '../../domain/jurno';
+import type { JurnoChat, Message } from '../../app/jurnoChat';
+import { longDate, shortDate } from '../../domain/dates';
+import { type Chapter, chapters, chaptersIn, entryOn, folders } from '../../domain/journal';
+import { type About, PERIODS, parseAnswer, type Source } from '../../domain/jurno';
 import { errorCode } from '../../platform/native';
 import { dictationBar } from '../dictationBar';
-import { button, h, icon } from '../dom';
+import { button, h, icon, iconButton } from '../dom';
 import { bar } from '../parts';
 import type { MakeScreen, Ui } from '../ui';
+import { deleteChat } from './chats';
 import { entryScreen } from './entry';
-import { aboutChapter } from './lock';
+import { aboutChapters } from './lock';
 
-/** What is chosen on the screen. Stays the same object while the person is elsewhere. */
-export interface Asking {
-  chapterId: string | null;
-  when: keyof typeof PERIODS | 'dates';
-  from: DateText;
-  to: DateText;
-  question: string;
-}
-export const askAbout = (ui: Ui, about: Partial<Asking> = {}): Asking => ({
-  chapterId: null,
-  when: 'any',
-  from: ui.today(),
-  to: ui.today(),
-  question: '',
-  ...about,
-});
+/** Start a new chat with Jurno. */
+export const askJurno = (ui: Ui, about: Partial<About> = {}) =>
+  ui.open(
+    jurnoScreen(
+      ui.services.chats.start({
+        chapterId: null,
+        folderId: null,
+        when: 'any',
+        from: ui.today(),
+        to: ui.today(),
+        ...about,
+      }),
+    ),
+  );
+
+/** Tells a folder from a chapter in the list. */
+const FOLDER = 'folder:';
 
 /** Opens the browser to connect ChatGPT, and says what went wrong if it did not work. */
 export async function connectChatGpt(ui: Ui) {
   try {
     await ui.services.chatGpt.connect();
-    ui.services.jurno.problem = null;
+    ui.services.chats.connected();
     ui.refresh();
   } catch (e) {
     if (errorCode(e) !== 'CANCELLED') ui.toast(e instanceof Error ? e.message : 'That did not work.');
@@ -41,42 +43,63 @@ export async function connectChatGpt(ui: Ui) {
 export const CONNECT_HINT =
   'Uses your own ChatGPT Plus or Pro plan. The entries that you ask about are sent to OpenAI.';
 
+/** An answer grows many times a second, and drawing a long one takes a phone a while. In ms. */
+const DRAW_EVERY = 250;
+
 /** Chatting with the AI about the journal. */
-export const jurnoScreen = (at: Asking): MakeScreen =>
-  aboutChapter(
-    () => at.chapterId,
+export const jurnoScreen = (chat: JurnoChat): MakeScreen =>
+  aboutChapters(
+    () => [...new Set([...(chat.about.chapterId ? [chat.about.chapterId] : []), ...chat.read])],
+    'Locked chat',
     (ui) => {
-      const { jurno, chatGpt, store, lock } = ui.services;
+      const { chatGpt, store, lock } = ui.services;
+      const at = chat.about;
 
       // ---------- which entries
-      const chapter = h(
+      const { journal } = store;
+      const closed = (list: Chapter[]) => list.some((c) => lock.isClosed(c.id));
+      const options = (list: Chapter[]) =>
+        list.map((c) => h('option', { value: c.id }, lock.isClosed(c.id) ? `${c.title} (locked)` : c.title));
+      const groups = folders(journal)
+        .map((f) => ({ ...f, inside: chaptersIn(journal, f.id) }))
+        .filter((f) => f.inside.length);
+      const loose = options(chaptersIn(journal, null));
+      const about = h(
         'select',
         {
-          'aria-label': 'Chapter',
+          'aria-label': 'About',
           on: {
             change: () => {
-              at.chapterId = chapter.value || null;
+              const { value } = about;
+              at.folderId = value.startsWith(FOLDER) ? value.slice(FOLDER.length) : null;
+              at.chapterId = at.folderId ? null : value || null;
               ui.closeUp();
             },
           },
         },
-        h(
-          'option',
-          { value: '' },
-          chapters(store.journal).some((c) => lock.isClosed(c.id)) ? 'Everything not locked' : 'Everything',
+        h('option', { value: '' }, closed(chapters(journal)) ? 'Everything not locked' : 'Everything'),
+        groups.map(({ id, title, inside }) =>
+          h(
+            'optgroup',
+            { label: title },
+            h(
+              'option',
+              { value: FOLDER + id },
+              closed(inside) ? `All of ${title}, except locked` : `All of ${title}`,
+            ),
+            options(inside),
+          ),
         ),
-        chapters(store.journal).map((c) =>
-          h('option', { value: c.id }, lock.isClosed(c.id) ? `${c.title} (locked)` : c.title),
-        ),
+        groups.length && loose.length ? h('optgroup', { label: 'No folder' }, loose) : loose,
       );
-      chapter.value = at.chapterId ?? '';
+      about.value = at.folderId ? FOLDER + at.folderId : (at.chapterId ?? '');
       const when = h(
         'select',
         {
           'aria-label': 'When',
           on: {
             change: () => {
-              at.when = when.value as Asking['when'];
+              at.when = when.value as About['when'];
               dates.hidden = at.when !== 'dates';
             },
           },
@@ -105,10 +128,6 @@ export const jurnoScreen = (at: Asking): MakeScreen =>
         day('From', 'from'),
         day('To', 'to'),
       );
-      const scope = (): Scope => ({
-        chapterId: at.chapterId,
-        ...(at.when === 'dates' ? { from: at.from, to: at.to } : period(at.when, ui.today())),
-      });
 
       // ---------- the conversation
       const lead = (s: Source, withTitle: boolean) => {
@@ -122,24 +141,43 @@ export const jurnoScreen = (at: Asking): MakeScreen =>
           title: `${s.title}, ${longDate(s.date, ui.today())}`,
         });
       };
+      /** Counts, so that a long wait does not look like an app that hangs. */
+      const waiting = h('span', { class: 'hint' });
+      const count = () => {
+        const seconds = Math.floor((ui.now() - chat.askedAt) / 1000);
+        const entries = chat.sent === 1 ? '1 entry' : `${chat.sent} entries`;
+        waiting.replaceChildren(
+          `Reading ${entries}…`,
+          ...(seconds >= 5 ? [h('span', { 'aria-hidden': 'true' }, ` ${seconds} s`)] : []),
+        );
+      };
+      const counting = window.setInterval(count, 1000);
       const bubble = (m: Message) => {
         if (m.from === 'me') return h('p', { class: 'mine' }, m.text);
         const mixed = new Set(m.sources.map((s) => s.chapterId)).size > 1;
         const pieces = parseAnswer(m.text, m.sources).map((p) =>
           typeof p === 'string' ? p : lead(p, mixed),
         );
-        return h('p', { class: 'answer' }, pieces.length ? pieces : h('span', { class: 'hint' }, 'Reading…'));
+        return h('p', { class: 'answer' }, pieces.length ? pieces : waiting);
       };
       const talk = h('div', { class: 'talk', 'aria-live': 'polite' });
       const body = h('div', { class: 'body', 'data-start': 'end' }, talk);
-      const clear = button('Clear', () => jurno.clear());
+      const another = iconButton('plus', 'New chat', () => {
+        ui.back();
+        askJurno(ui, { ...at });
+      });
+      const remove = iconButton('bin', 'Delete chat', () => deleteChat(ui, chat, ui.back));
       const send = h('button', { class: 'icon send' });
 
+      let drawing = 0;
       const show = () => {
+        clearTimeout(drawing);
+        drawing = 0;
+        count();
         const atEnd = body.scrollHeight - body.scrollTop - body.clientHeight < 60;
-        const { messages, leftOut, problem, unanswered, busy } = jurno;
+        const { messages, leftOut, problem, unanswered, busy } = chat;
         const connect = !chatGpt.connected || problem?.kind === 'signin';
-        clear.hidden = !messages.length && !unanswered;
+        another.hidden = remove.hidden = chat.title === null;
         send.replaceChildren(icon(busy ? 'stop' : 'send'));
         send.setAttribute('aria-label', busy ? 'Stop the answer' : 'Ask');
         foot.hidden = !chatGpt.connected;
@@ -177,51 +215,54 @@ export const jurnoScreen = (at: Asking): MakeScreen =>
         'aria-label': 'Question',
         placeholder: 'Ask about what you wrote…',
         autocapitalize: 'sentences',
-        value: at.question,
+        value: chat.draft,
         on: {
           input: () => {
-            at.question = question.value;
+            chat.draft = question.value;
           },
         },
       });
       const dictation = dictationBar(ui, question, () => {
-        at.question = question.value;
+        chat.draft = question.value;
       });
       const ask = (text: string) => {
-        jurno.scope = scope();
-        void jurno.ask(text);
+        void chat.ask(text);
         body.scrollTop = body.scrollHeight;
       };
       const submit = (e: Event) => {
         e.preventDefault();
-        if (jurno.busy) return jurno.stop();
+        if (chat.busy) return chat.stop();
         dictation.leave();
         const text = question.value;
-        question.value = at.question = '';
+        question.value = chat.draft = '';
         ask(text);
       };
       const foot = h('div', { class: 'asking' }, h('form', { on: { submit } }, question, send), dictation.el);
 
-      jurno.changed = show;
+      chat.grew = () => {
+        drawing ||= window.setTimeout(show, DRAW_EVERY);
+      };
       show();
       return {
         el: h(
           'div',
           { class: 'screen' },
-          bar(ui, 'Jurno', clear),
-          h('div', { class: 'about' }, chapter, when),
+          bar(ui, 'Jurno', another, remove),
+          h('div', { class: 'about' }, about, when),
           dates,
           body,
           foot,
         ),
         changed: () => {
-          if (question.value !== at.question) question.value = at.question;
+          if (question.value !== chat.draft) question.value = chat.draft;
           show();
         },
         background: () => dictation.leave(),
         leave: () => {
           dictation.leave();
-          jurno.changed = () => {};
+          chat.grew = () => {};
+          clearTimeout(drawing);
+          clearInterval(counting);
         },
       };
     },

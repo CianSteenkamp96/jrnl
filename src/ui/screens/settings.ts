@@ -90,7 +90,7 @@ function jurnoPart(ui: Ui, again: () => void) {
   );
   const disconnect = async () => {
     await chatGpt.disconnect();
-    ui.services.jurno.clear();
+    ui.services.chats.stop();
     ui.refresh();
   };
   return [

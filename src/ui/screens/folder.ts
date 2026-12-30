@@ -6,6 +6,7 @@ import { folderSheet } from '../folderSheet';
 import { bar } from '../parts';
 import type { MakeScreen } from '../ui';
 import { chapterScreen } from './chapter';
+import { askJurno } from './jurno';
 
 export const folderScreen =
   (id: string): MakeScreen =>
@@ -26,6 +27,7 @@ export const folderScreen =
         bar(
           ui,
           folder.title,
+          ...(list.length ? [iconButton('ask', 'Ask Jurno', () => askJurno(ui, { folderId: id }))] : []),
           iconButton('plus', 'New chapter', create),
           iconButton('more', 'Folder options', () => folderSheet(ui, folder, { leave: ui.back })),
         ),
