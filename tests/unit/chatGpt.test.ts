@@ -438,6 +438,17 @@ describe('asking', () => {
       await expect(answer).rejects.toMatchObject({ name: 'AbortError' });
     });
   });
+  test.each([{ models: [] }, { data: [] }])(
+    'without models it says so, and looks again the next time',
+    async (json) => {
+      const model = await ready();
+      const works = openai['/v1/models'];
+      openai['/v1/models'] = () => ({ json });
+      await expect(model.chosen()).rejects.toThrow(/no model for this plan/);
+      if (works) openai['/v1/models'] = works;
+      expect(await model.chosen()).toBe('big');
+    },
+  );
   test('another account has its own models', async () => {
     const account = await open();
     await account.connect();

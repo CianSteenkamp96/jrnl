@@ -131,11 +131,11 @@ export class ChatGptModel implements ChatModel {
   }
 
   async list(): Promise<{ id: string; name: string }[]> {
-    if (!this.models || this.modelsOf !== this.account.id) {
+    if (!this.models?.length || this.modelsOf !== this.account.id) {
       const { id } = this.account;
       const { models } = await (await this.call('/models', { method: 'GET' })).json();
       this.modelsOf = id;
-      this.models = (models as { slug: string; display_name: string; visibility: string }[])
+      this.models = ((models ?? []) as { slug: string; display_name: string; visibility: string }[])
         .filter((m) => m.visibility === 'list')
         .map((m) => ({ id: m.slug, name: m.display_name }));
     }
