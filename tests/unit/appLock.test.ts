@@ -61,6 +61,14 @@ describe('the app lock', () => {
     expect(lock.locked).toBe(true);
   });
 
+  test('coming to the front without having been away, as after a start, does not lock again', async () => {
+    const lock = await open();
+    await lock.turnOn('app', 'geheim');
+    lock.unlock();
+    expect(lock.returned()).toBe(false);
+    expect(lock.locked).toBe(false);
+  });
+
   test('a clock that was set back while away locks to be safe', async () => {
     const lock = await open();
     await lock.turnOn('app', 'geheim');
@@ -233,4 +241,31 @@ test('a password that could not be saved does not count', async () => {
   storage.fail = false;
   await lock.turnOn({ chapter: 'a' }, 'second');
   expect(await (await open()).prove('second')).toEqual({ ok: true });
+});
+
+test('a password from an earlier version still opens it', async () => {
+  // Made with PBKDF2, SHA-256, 1000 rounds, by something else than JRNL.
+  const [salt, hash] = [
+    '00112233445566778899aabbccddeeff',
+    '31617294d94a4e6727a5f7234d028be826494544665db1a5726e938115bead1e',
+  ];
+  const saved = { salt, hash, iterations: 1000, afterMs: 60_000, fingerprint: false, wrong: 0, waitUntil: 0 };
+  await storage.set('lock', saved);
+  const lock = await open();
+  expect(await lock.prove('geheim')).toEqual({ ok: true });
+  expect((await lock.prove('geheum')).ok).toBe(false);
+});
+test('the right password wipes out the wrong ones before it', async () => {
+  const lock = await open();
+  await lock.turnOn('app', 'geheim');
+  for (let round = 0; round < 3; round++) {
+    for (let i = 0; i < 4; i++) expect(await lock.prove('wrong')).toEqual({ ok: false, waitMs: 0 });
+    expect(await lock.prove('geheim')).toEqual({ ok: true });
+  }
+});
+test('turning off the lock on the app also opens it', async () => {
+  await (await open()).turnOn('app', 'geheim');
+  const lock = await open();
+  await lock.turnOff('app');
+  expect(lock.locked).toBe(false);
 });

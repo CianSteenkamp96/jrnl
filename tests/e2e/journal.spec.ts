@@ -268,3 +268,86 @@ test('the journal comes back when Android cleared the storage of the web view', 
   await phone.tap(/^Garden/);
   await expect(page.getByText('Dug.')).toBeVisible();
 });
+
+test('emptying the bin asks first, and is for good', async ({ phone, page }) => {
+  await phone.newChapter('Garden');
+  await phone.write('Dug.');
+  await phone.tap(/Dug\./);
+  await phone.tap('Delete entry');
+  await phone.write('Planted.');
+  await phone.tap('Back');
+  await phone.tap('Settings');
+  await phone.tap(/^Bin.*1 thing/);
+  await phone.tap('Empty the bin');
+  await phone.tap('Cancel');
+  await expect(page.getByText('Dug.')).toBeVisible();
+  await phone.tap('Empty the bin');
+  await page.getByRole('dialog').getByRole('button', { name: 'Empty the bin' }).click();
+  await expect(page.getByText('The bin is empty')).toBeVisible();
+  await phone.restart();
+  await phone.tap('Settings');
+  await expect(phone.button(/^Bin.*Empty/)).toBeVisible();
+  await phone.tap('Back');
+  await phone.tap(/^Garden/);
+  await expect(page.locator('.entry')).toHaveText(/Planted\./); // and nothing else is gone
+});
+
+test('search finds a chapter by its title, and says when there is nothing', async ({ phone, page }) => {
+  await phone.newChapter('Garden');
+  await phone.tap('Back');
+  await phone.tap('Search');
+  await phone.field('Search all chapters').fill('kettle');
+  await expect(page.getByText('Nothing found.')).toBeVisible();
+  await phone.field('Search all chapters').fill('gard');
+  await expect(page.getByText('Nothing found.')).toHaveCount(0);
+  await phone.tap('Garden');
+  await expect(phone.heading('Garden')).toBeVisible();
+});
+
+test('a full phone is mentioned, and the words are saved as soon as there is room', async ({
+  phone,
+  page,
+}) => {
+  await phone.newChapter('Garden');
+  await phone.tap('Write today');
+  await phone.android(() => {
+    const { put } = IDBObjectStore.prototype;
+    IDBObjectStore.prototype.put = () => {
+      throw new DOMException('Full', 'QuotaExceededError');
+    };
+    window.android.answers['Filesystem.writeFile'] = () => {
+      throw new Error('ENOSPC');
+    };
+    window.addEventListener('room', () => {
+      IDBObjectStore.prototype.put = put;
+      window.android.answers['Filesystem.writeFile'] = () => ({ uri: '' });
+    });
+  });
+  await phone.field('Entry').pressSequentially('Dug the path');
+  await page.clock.runFor(1000);
+  await expect(page.getByRole('status')).toContainText('could not be saved');
+  await expect(phone.field('Entry')).toHaveValue('Dug the path');
+  await phone.android(() => window.dispatchEvent(new Event('room')));
+  await phone.field('Entry').pressSequentially(' again');
+  await phone.tap('Done');
+  await phone.restart();
+  await phone.tap(/^Garden/);
+  await expect(phone.button(/Dug the path again/)).toBeVisible();
+});
+
+test('a journal that cannot be opened is left alone, and the app says so', async ({ phone, page }) => {
+  await phone.newChapter('Garden');
+  await phone.write('Dug.');
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem('well')) return;
+    sessionStorage.setItem('well', 'yes'); // only broken once
+    indexedDB.open = () => {
+      throw new Error('broken');
+    };
+  });
+  await phone.restart();
+  await expect(page.getByText(/could not open your journal. Nothing was changed. \(broken\)/)).toBeVisible();
+  await page.reload();
+  await phone.tap(/^Garden/);
+  await expect(phone.button(/Dug\./)).toBeVisible();
+});

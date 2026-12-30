@@ -544,3 +544,25 @@ test('connecting goes on when the app is back from behind the browser', async ({
   await expect(phone.button(/^Connect ChatGPT/)).toHaveCount(0);
   expect(asked).toBe(1);
 });
+
+test('says no in the browser, and it says so', async ({ phone, page }) => {
+  await fakeOpenAi(phone);
+  await phone.android(() => {
+    window.android.answers['Loopback.open'] = () => ({ query: 'error=access_denied' });
+  });
+  await phone.tap('Ask Jurno');
+  await phone.tap('Connect ChatGPT');
+  await expect(page.getByRole('status')).toContainText('You did not allow JRNL to use ChatGPT.');
+  await expect(phone.button('Connect ChatGPT')).toBeVisible();
+});
+
+test('an entry that an answer names may be gone by now', async ({ phone, page }) => {
+  await fakeOpenAi(phone);
+  await phone.tap('Ask Jurno');
+  await phone.tap('Connect ChatGPT');
+  await ask(phone, 'What did I do?');
+  await phone.tap(/11 Dec/);
+  await phone.tap('Delete entry');
+  await phone.tap(/11 Dec/);
+  await expect(page.getByRole('status')).toContainText('That entry is no longer there.');
+});

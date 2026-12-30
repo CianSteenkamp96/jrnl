@@ -248,3 +248,34 @@ test('a language that the phone can learn has a download button', async ({ phone
   await phone.tap('Download Nederlands');
   expect(await phone.calls('Dictation.download')).toEqual([{ language: 'nl-NL' }]);
 });
+
+test('Android has to allow installing first, and then it can be tried again', async ({ phone, page }) => {
+  await newer(page);
+  await phone.android(() => {
+    window.android.answers['Updater.install'] = () => {
+      throw Object.assign(new Error('no'), { code: 'ALLOW' });
+    };
+  });
+  await phone.tap('Settings');
+  await phone.tap('Update');
+  await expect(page.getByText(/Allow it, and tap Update again/)).toBeVisible();
+  await phone.android(() => {
+    window.android.answers['Updater.install'] = () => ({});
+  });
+  await phone.tap('Update');
+  await expect(page.getByText(/Android is installing version 99.0.0/)).toBeVisible();
+});
+
+test('the English accent is used for dictation, and remembered', async ({ phone }) => {
+  await phone.newChapter('Garden');
+  await phone.tap('Back');
+  await phone.tap('Settings');
+  await phone.field('English accent').selectOption('South African');
+  await expect
+    .poll(async () => (await phone.calls('Dictation.offline')).map((o) => o.language))
+    .toContain('en-ZA');
+  await phone.restart();
+  await phone.tap('Write today');
+  await phone.tap('Dictate');
+  expect((await phone.calls('Dictation.start'))[0]).toMatchObject({ language: 'en-ZA' });
+});

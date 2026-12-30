@@ -82,6 +82,15 @@ describe('a warning about the backup', () => {
     await phone.sync.run();
     expect(phone.watch.warning).toBeNull();
   });
+  test('does not start counting again with every try that fails', async () => {
+    refuse('offline');
+    await phone.write('Dug.');
+    for (let hours = 0; hours < 25; hours += 5) {
+      await phone.sync.run();
+      clock.tick(5 * HOUR);
+    }
+    expect(phone.watch.warning).not.toBeNull();
+  });
   test('starts counting again for what was written during a backup', async () => {
     clock.tick(HOUR);
     await phone.write('Dug.');

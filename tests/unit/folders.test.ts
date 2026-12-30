@@ -90,6 +90,14 @@ describe('folders on two devices', () => {
     expect(titles(merged, 'f')).toContain('Office');
   });
 
+  test('moving a chapter to another folder, or out of one, reaches the other device', () => {
+    const b = j.addFolder(start(), { id: 'g', title: 'Sport' }, 2500);
+    const moved = j.editChapter(b, 'running', { folderId: 'g' }, 3000);
+    expect(titles(both(b, moved, b), 'g')).toEqual(['Running']);
+    const out = j.editChapter(b, 'running', { folderId: null }, 3000);
+    expect(titles(both(b, out, b), 'f')).toEqual(['Garden']);
+  });
+
   test('renamed on one and removed on the other: it stays', () => {
     const b = start();
     const merged = both(b, j.renameFolder(b, 'f', 'Hobbies', 3000), j.removeFolder(b, 'f', 4000));
@@ -133,6 +141,19 @@ describe('saving what somebody changed, while the journal changed underneath', (
     expect(j.changeChapter(doc, running(), { title, color, folderId: 'f' }, 4000)).toBe(doc);
     const back = j.changeChapter(doc, running(), { title: 'Running in spring', color, folderId: 'f' }, 4000);
     expect(titles(back, 'f')).toContain('Running in spring');
+  });
+
+  test('another folder is a change too', () => {
+    const { title, color } = running();
+    const doc = j.changeChapter(start(), running(), { title, color, folderId: null }, 4000);
+    expect(titles(doc, 'f')).toEqual(['Garden']);
+  });
+
+  test('a name from elsewhere stays when the chapter was deleted after that', () => {
+    let doc = j.editChapter(start(), 'running', { title: 'Running diary' }, 3000);
+    doc = j.deleteChapter(doc, 'running', 3500);
+    doc = j.changeChapter(doc, running(), { title: 'Running', color: 'red', folderId: 'f' }, 4000);
+    expect(j.chapterById(doc, 'running')).toMatchObject({ title: 'Running diary', color: 'red' });
   });
 
   test('chapters that came into a folder meanwhile stay in it', () => {

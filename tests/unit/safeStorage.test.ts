@@ -130,3 +130,19 @@ test('once the first place works again, it counts again', async () => {
   main.data.set('journal', '"three"');
   expect(await new SafeStorage(main, copy).get('journal')).toBe('three');
 });
+
+test('saving again and again does not put off the second place for ever', async () => {
+  for (let i = 0; i < 20; i++) {
+    await storage.set('journal', i);
+    await vi.advanceTimersByTimeAsync(1000);
+  }
+  expect(Number(copy.data.get('journal'))).toBeGreaterThan(5);
+});
+test('when the second place should be newer but lost it, the first one is better than nothing', async () => {
+  main.data.set('journal', '"old"');
+  main.fail = true;
+  await storage.set('journal', 'new').catch(() => {});
+  main.fail = false;
+  copy.data.delete('journal');
+  expect(await new SafeStorage(main, copy).get('journal')).toBe('old');
+});

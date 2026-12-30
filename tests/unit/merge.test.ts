@@ -103,6 +103,19 @@ describe('merging two devices', () => {
     expect(text(merged, '2026-12-27')).toBe('Next day');
   });
 
+  test('changes at the very same moment end up the same on both devices', () => {
+    const merged = both(
+      base(),
+      j.editChapter(base(), 'c', { title: 'Yard' }, 2000),
+      j.editChapter(base(), 'c', { title: 'Allotment' }, 2000),
+    );
+    expect(['Yard', 'Allotment']).toContain(j.chapters(merged)[0]?.title);
+    const day = text(
+      both(base(), j.addToEntry(base(), 'c', D, 'A.', 2000), j.addToEntry(base(), 'c', D, 'B.', 2000)),
+    );
+    expect(day).toMatch(/^Start\.\n\n(A\.\n\nB\.|B\.\n\nA\.)$/);
+  });
+
   test('merging again changes nothing', () => {
     const a = j.addToEntry(base(), 'c', D, 'From A.', 2000);
     const b = j.addToEntry(base(), 'c', D, 'From B.', 3000);
@@ -170,6 +183,17 @@ describe('a Drive copy written by a device that had missed the last one', () => 
   test('but an entry that is in the bin here stays there', () => {
     const removed = j.deleteEntry(base(), 'c', D, 'b', 6000);
     expect(text(merge(removed, removed, base()))).toBeUndefined();
+  });
+  test.each([
+    ['of another day', 'c', '2026-12-27'],
+    ['in another chapter', 'other', D],
+  ])('the same words in the bin, %s, are no reason to drop them', (_, chapter, date) => {
+    let here = j.addChapter(base(), { id: 'other', title: 'Other', color: 'red' }, 1500);
+    here = j.writeEntry(here, chapter, date, 'From B.', 2000);
+    here = j.deleteEntry(here, chapter, date, 'b', 3000);
+    here = j.writeEntry(here, 'c', D, 'From A.', 6000);
+    const there = j.writeEntry(base(), 'c', D, 'From B.', 2000);
+    expect(text(both(here, here, there))).toContain('From B.');
   });
 });
 

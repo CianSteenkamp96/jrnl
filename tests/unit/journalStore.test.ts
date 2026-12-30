@@ -87,3 +87,11 @@ test('a journal that was saved before there were folders opens as it was', async
   await store.change((d, now) => j.addFolder(d, { id: 'f', title: 'Free time' }, now));
   expect(j.folders(store.journal)).toHaveLength(1);
 });
+
+test('what Drive had in common is still known after a restart, so a deletion stays one', async () => {
+  const storage = new MemoryStorage();
+  const store = await open(storage);
+  await store.change(add('a'));
+  await store.adopt(store.journal, store.journal);
+  expect((await open(storage)).base).toEqual(store.journal);
+});
