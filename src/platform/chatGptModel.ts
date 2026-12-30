@@ -1,5 +1,6 @@
 import { type ChatModel, ModelError, type Storage } from '../app/ports';
 import { type ChatGptAccount, reach } from './chatGptAccount';
+import { errorCode, type HttpPlugin } from './native';
 
 // See https://developers.openai.com/siwc/token-sharing-open-source/models-and-inference.md
 const API = 'https://api.openai.com/v1';
@@ -49,23 +50,77 @@ async function* events(body: ReadableStream<Uint8Array>): AsyncGenerator<StreamE
   }
 }
 
+interface Sending {
+  method: 'GET' | 'POST';
+  headers: Record<string, string>;
+  body?: string;
+  signal?: AbortSignal;
+}
+
+/** The same as fetch, by Android. The answer comes in one piece. */
+async function reachByAndroid(
+  http: HttpPlugin,
+  url: string,
+  { method, headers, body, signal }: Sending,
+): Promise<Response> {
+  const stopped = new Promise<never>((_, reject) => {
+    const stop = () => reject(new DOMException('Stopped', 'AbortError'));
+    if (signal?.aborted) stop();
+    signal?.addEventListener('abort', stop, { once: true });
+  });
+  const request = http.request({
+    method,
+    url,
+    headers,
+    data: body,
+    connectTimeout: 20_000,
+    readTimeout: 180_000, // of silence; a model may think for a while
+  });
+  const answer = request.catch((e) => {
+    const why = errorCode(e);
+    throw new ModelError('offline', `There is no connection.${why ? ` (${why})` : ''}`);
+  });
+  const { status, data } = await Promise.race([answer, stopped]);
+  return new Response(typeof data === 'string' ? data : JSON.stringify(data), { status });
+}
+
 /** The models of OpenAI, on the ChatGPT plan of the person. */
 export class ChatGptModel implements ChatModel {
   private models: { id: string; name: string }[] | null = null;
   /** The account that offers these models. */
   private modelsOf: string | null = null;
+  /** The page did not get through and Android did. A question must not be asked twice to find that out again. */
+  private byAndroid = false;
 
   constructor(
     private readonly account: ChatGptAccount,
     private readonly storage: Storage,
+    private readonly http: HttpPlugin | null = null,
   ) {}
 
-  private async call(path: string, init: RequestInit = {}): Promise<Response> {
-    const send = (token: string) =>
-      reach(`${API}${path}`, {
-        ...init,
-        headers: { ...init.headers, Authorization: `Bearer ${token}` },
-      });
+  /**
+   * The page asks first, because it gets the answer word by word. It cannot tell "no connection" from an answer that
+   * OpenAI does not let web pages read, so then Android tries.
+   */
+  private async send(url: string, sending: Sending): Promise<Response> {
+    if (!this.http) return reach(url, sending);
+    if (!this.byAndroid) {
+      try {
+        return await reach(url, sending);
+      } catch (e) {
+        if (!(e instanceof ModelError)) throw e; // stopped
+      }
+    }
+    const answer = await reachByAndroid(this.http, url, sending);
+    this.byAndroid = true;
+    return answer;
+  }
+
+  private async call(path: string, init: Omit<Sending, 'headers'>): Promise<Response> {
+    const send = (token: string) => {
+      const type: Record<string, string> = init.body ? { 'Content-Type': 'application/json' } : {};
+      return this.send(`${API}${path}`, { ...init, headers: { ...type, Authorization: `Bearer ${token}` } });
+    };
     const token = await this.account.token();
     let res = await send(token);
     if (res.status === 401) res = await send(await this.account.token(token));
@@ -76,11 +131,11 @@ export class ChatGptModel implements ChatModel {
   }
 
   async list(): Promise<{ id: string; name: string }[]> {
-    if (!this.models || this.modelsOf !== this.account.id) {
+    if (!this.models?.length || this.modelsOf !== this.account.id) {
       const { id } = this.account;
-      const { models } = await (await this.call('/models')).json();
+      const { models } = await (await this.call('/models', { method: 'GET' })).json();
       this.modelsOf = id;
-      this.models = (models as { slug: string; display_name: string; visibility: string }[])
+      this.models = ((models ?? []) as { slug: string; display_name: string; visibility: string }[])
         .filter((m) => m.visibility === 'list')
         .map((m) => ({ id: m.slug, name: m.display_name }));
     }
@@ -111,7 +166,6 @@ export class ChatGptModel implements ChatModel {
     };
     const res = await this.call('/responses', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
       signal,
     });

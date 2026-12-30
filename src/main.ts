@@ -51,7 +51,7 @@ async function start(root: HTMLElement) {
     return { tag: tag_name, assets: (assets ?? []).map(({ name }) => name) };
   };
   const updates = new Updates(__APP_VERSION__, latest, storage, clock);
-  const models = new ChatGptModel(chatGpt, storage);
+  const models = new ChatGptModel(chatGpt, storage, native?.http);
   const jurno = new JurnoChat(
     models,
     () => without(store.journal, (id) => lock.isClosed(id)),

@@ -72,7 +72,7 @@ function drivePart(ui: Ui) {
   ];
 }
 
-function jurnoPart(ui: Ui) {
+function jurnoPart(ui: Ui, again: () => void) {
   const { chatGpt, models } = ui.services;
   if (!chatGpt.available) return h('p', { class: 'hint' }, 'Jurno only works in the Android app.');
   if (!chatGpt.connected) return row('Connect ChatGPT', CONNECT_HINT, () => void connectChatGpt(ui));
@@ -80,12 +80,13 @@ function jurnoPart(ui: Ui) {
     'aria-label': 'Model',
     on: { change: () => void models.choose(model.value) },
   });
+  const pick = h('label', { class: 'row' }, h('span', {}, 'Model'), model);
   Promise.all([models.list(), models.chosen()]).then(
     ([list, chosen]) => {
       model.replaceChildren(...list.map((m) => h('option', { value: m.id }, m.name)));
       model.value = chosen;
     },
-    (e) => model.replaceChildren(h('option', {}, message(e))),
+    (e) => pick.replaceWith(row('Model', `${message(e)} Tap to try again.`, again)),
   );
   const disconnect = async () => {
     await chatGpt.disconnect();
@@ -94,7 +95,7 @@ function jurnoPart(ui: Ui) {
   };
   return [
     h('p', { class: 'row' }, h('span', {}, 'ChatGPT', h('small', {}, chatGpt.email))),
-    h('label', { class: 'row' }, h('span', {}, 'Model'), model),
+    pick,
     h('div', { class: 'ends' }, button('Disconnect', disconnect)),
   ];
 }
@@ -295,7 +296,7 @@ export const settingsScreen: MakeScreen = (ui) => {
   const showLock = () => lock.replaceChildren(...h('div', {}, lockPart(ui)).childNodes);
   const jurno = h('div');
   let connected = ui.services.chatGpt.connected;
-  const showJurno = () => jurno.replaceChildren(...h('div', {}, jurnoPart(ui)).childNodes);
+  const showJurno = () => jurno.replaceChildren(...h('div', {}, jurnoPart(ui, showJurno)).childNodes);
   showDrive();
   showLock();
   showJurno();

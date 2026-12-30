@@ -2,7 +2,7 @@
 // In a browser, which is only used for development, `native` is null.
 
 import { App } from '@capacitor/app';
-import { Capacitor, type PluginListenerHandle, registerPlugin } from '@capacitor/core';
+import { Capacitor, CapacitorHttp, type PluginListenerHandle, registerPlugin } from '@capacitor/core';
 import { Directory, Encoding, Filesystem } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
 import type { Storage } from '../app/ports';
@@ -70,8 +70,23 @@ export interface LoopbackPlugin {
   /** Opens the page. Gives the query that the browser came back with. */
   open(options: { url: string }): Promise<{ query: string }>;
 }
+export interface HttpRequest {
+  method: string;
+  url: string;
+  headers: Record<string, string>;
+  data?: string;
+  /** In ms. Without these Android waits for ever. */
+  connectTimeout: number;
+  readTimeout: number;
+}
+/** Part of Capacitor: a request by Android instead of by the page, so the rules for web pages do not count. */
+export interface HttpPlugin {
+  /** Only gives the whole answer, at the end: JSON as an object, anything else as text. */
+  request(options: HttpRequest): Promise<{ status: number; data: unknown }>;
+}
 
 export interface Native {
+  http: HttpPlugin;
   dictation: DictationPlugin;
   driveAuth: DriveAuthPlugin;
   guard: GuardPlugin;
@@ -91,6 +106,7 @@ export interface Native {
 
 export const native: Native | null = Capacitor.isNativePlatform()
   ? {
+      http: CapacitorHttp,
       dictation: registerPlugin<DictationPlugin>('Dictation'),
       driveAuth: registerPlugin<DriveAuthPlugin>('DriveAuth'),
       guard: registerPlugin<GuardPlugin>('Guard'),
