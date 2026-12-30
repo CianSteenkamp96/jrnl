@@ -24,10 +24,11 @@ rm -rf /out/shots
 for android in $ANDROIDS; do
   rm -rf shots
   echo no | avdmanager create avd -n "phone-$android" -k "system-images;android-$android;google_apis;x86_64" -d pixel_7 >/dev/null
+  # Without GLDirectMem, Android 17 keeps crashing on an emulator that has no graphics card.
   emulator -avd "phone-$android" -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect \
-    -camera-back none -cores 2 -memory 2560 >"/out/emulator-$android.log" 2>&1 &
+    -feature GLDirectMem -camera-back none -cores 3 -memory 4096 >"/out/emulator-$android.log" 2>&1 &
   phone=$!
-  timeout 300 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+  timeout 400 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
   for scale in window_animation_scale transition_animation_scale animator_duration_scale; do
     adb shell settings put global $scale 0.0
   done
