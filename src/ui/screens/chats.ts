@@ -1,16 +1,10 @@
 import type { JurnoChat } from '../../app/jurnoChat';
+import { chatSheet } from '../chatSheet';
 import { button, h, icon, onHold } from '../dom';
-import { bar, confirmSheet, timeOf } from '../parts';
+import { bar, timeOf } from '../parts';
 import { afterProof } from '../password';
 import type { MakeScreen, Ui } from '../ui';
 import { askJurno, jurnoScreen } from './jurno';
-
-export const deleteChat = (ui: Ui, chat: JurnoChat, then = () => {}) =>
-  confirmSheet(ui, 'Delete chat', `“${chat.title}”`, () => {
-    then();
-    ui.services.chats.remove(chat);
-    ui.toast('The chat is deleted.', { label: 'Undo', run: () => ui.services.chats.putBack(chat) });
-  });
 
 /** From the first screen: the chats that are there, or a new one when there are none. */
 export const openJurno = (ui: Ui) => (ui.services.chats.list.length ? ui.open(chatsScreen) : askJurno(ui));
@@ -30,7 +24,7 @@ export const chatsScreen: MakeScreen = (ui) => {
       { class: 'row chat' },
     );
     return onHold(strip, () =>
-      closed ? afterProof(ui, 'Locked chat', 'Continue', () => deleteChat(ui, chat)) : deleteChat(ui, chat),
+      closed ? afterProof(ui, 'Locked chat', 'Continue', () => chatSheet(ui, chat)) : chatSheet(ui, chat),
     );
   };
   const { list } = chats;

@@ -3,11 +3,11 @@ import { longDate, shortDate } from '../../domain/dates';
 import { type Chapter, chapters, chaptersIn, entryOn, folders } from '../../domain/journal';
 import { type About, PERIODS, parseAnswer, type Source } from '../../domain/jurno';
 import { errorCode } from '../../platform/native';
+import { chatSheet, deleteChat } from '../chatSheet';
 import { dictationBar } from '../dictationBar';
 import { button, h, icon, iconButton } from '../dom';
 import { bar } from '../parts';
 import type { MakeScreen, Ui } from '../ui';
-import { deleteChat } from './chats';
 import { entryScreen } from './entry';
 import { aboutChapters } from './lock';
 
@@ -167,6 +167,8 @@ export const jurnoScreen = (chat: JurnoChat): MakeScreen =>
         askJurno(ui, { ...at });
       });
       const remove = iconButton('bin', 'Delete chat', () => deleteChat(ui, chat, ui.back));
+      const more = iconButton('more', 'Chat options', () => chatSheet(ui, chat, ui.back));
+      const title = h('span');
       const send = h('button', { class: 'icon send' });
 
       let drawing = 0;
@@ -177,7 +179,8 @@ export const jurnoScreen = (chat: JurnoChat): MakeScreen =>
         const atEnd = body.scrollHeight - body.scrollTop - body.clientHeight < 60;
         const { messages, leftOut, problem, unanswered, busy } = chat;
         const connect = !chatGpt.connected || problem?.kind === 'signin';
-        another.hidden = remove.hidden = chat.title === null;
+        another.hidden = remove.hidden = more.hidden = chat.title === null;
+        title.textContent = chat.name ?? 'Jurno';
         send.replaceChildren(icon(busy ? 'stop' : 'send'));
         send.setAttribute('aria-label', busy ? 'Stop the answer' : 'Ask');
         foot.hidden = !chatGpt.connected;
@@ -247,7 +250,7 @@ export const jurnoScreen = (chat: JurnoChat): MakeScreen =>
         el: h(
           'div',
           { class: 'screen' },
-          bar(ui, 'Jurno', another, remove),
+          bar(ui, title, another, remove, more),
           h('div', { class: 'about' }, about, when),
           dates,
           body,
