@@ -1,5 +1,5 @@
 # Everything to build JRNL for Android and to try it on an emulator, without GitHub. See scripts/android.sh.
-FROM node:22-bookworm AS node
+FROM node:24-bookworm AS node
 
 FROM eclipse-temurin:21-jdk-noble
 COPY --from=node /usr/local/bin/node /usr/local/bin/
@@ -17,7 +17,7 @@ RUN curl -fsSLo /tmp/tools.zip https://dl.google.com/android/repository/commandl
  && mkdir -p "$ANDROID_HOME/cmdline-tools" && unzip -q /tmp/tools.zip -d "$ANDROID_HOME/cmdline-tools" \
  && mv "$ANDROID_HOME/cmdline-tools/cmdline-tools" "$ANDROID_HOME/cmdline-tools/latest" && rm /tmp/tools.zip \
  && (yes | sdkmanager --licenses >/dev/null) \
- && sdkmanager "platform-tools" "platforms;android-36" "build-tools;35.0.0" "build-tools;36.0.0" >/dev/null \
+ && sdkmanager "platform-tools" "platforms;android-37.0" "build-tools;36.0.0" "build-tools;37.0.0" >/dev/null \
  && chmod -R a+rwX "$ANDROID_HOME"
 # On its own, because it is large and does not change with the rest.
-RUN sdkmanager "emulator" "system-images;android-35;google_apis;x86_64" >/dev/null && chmod -R a+rwX "$ANDROID_HOME"
+RUN sdkmanager "emulator" "system-images;android-35;google_apis;x86_64" "system-images;android-37.2;google_apis;x86_64" >/dev/null && chmod -R a+rwX "$ANDROID_HOME"

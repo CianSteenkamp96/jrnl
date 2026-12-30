@@ -1,6 +1,7 @@
 package io.github.ciansteenkamp96.jrnl;
 
 import android.os.Bundle;
+import androidx.activity.EdgeToEdge;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.ServerPath;
 import java.io.File;
@@ -22,15 +23,6 @@ public class MainActivity extends BridgeActivity {
         File pages = WebUpdate.pages(this);
         if (pages != null) bridgeBuilder.setServerPath(new ServerPath(ServerPath.PathType.BASE_PATH, pages.getPath()));
         super.onCreate(savedInstanceState);
-    }
-
-    /**
-     * Capacitor ends the page when the screen leaves its window. When Android starts the screen again before it
-     * had one, the first page would stay alive unseen, next to the new one, with its own copy of the journal.
-     */
-    @Override
-    public void onDestroy() {
-        super.onDestroy();
-        if (bridge != null && !bridge.getWebView().isAttachedToWindow()) bridge.getWebView().destroy();
+        EdgeToEdge.enable(this);
     }
 }
