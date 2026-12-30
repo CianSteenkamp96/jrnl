@@ -27,6 +27,11 @@ describe('chapters', () => {
     expect(j.chapters(doc).map((c) => c.id)).toEqual(['run', 'garden']);
     doc = j.writeEntry(doc, 'garden', '2026-01-01', 'Dug.', 3000);
     expect(j.chapters(doc).map((c) => c.id)).toEqual(['garden', 'run']);
+    // Also when that was not its last day.
+    doc = j.writeEntry(doc, 'run', '2025-06-01', 'Ran.', 5000);
+    doc = j.writeEntry(doc, 'run', '2025-05-01', 'Walked.', 2500);
+    doc = j.writeEntry(doc, 'garden', '2026-01-02', 'Planted.', 4000);
+    expect(j.chapters(doc).map((c) => c.id)).toEqual(['run', 'garden']);
   });
 });
 
@@ -161,4 +166,15 @@ describe('a journal without closed chapters', () => {
     expect(JSON.stringify(shown)).not.toMatch(/Private|Secret|Hush/);
     expect(j.without(doc, () => false)).toBe(doc);
   });
+});
+
+test('what is gone for good cannot be put back, and that breaks nothing', () => {
+  let doc = j.writeEntry(start(), 'garden', '2026-12-26', 'Dug.', 2000);
+  doc = j.deleteEntry(doc, 'garden', '2026-12-26', 'b', 3000);
+  const emptied = j.purgeBin(doc, 4000, 0);
+  expect(j.restore(emptied, 'b', 5000)).toBe(emptied);
+  const without = j.purgeBin(j.deleteChapter(doc, 'garden', 4000), 5000, 0);
+  expect(j.restore(without, 'garden', 6000)).toBe(without);
+  expect(j.restore(without, 'b', 6000)).toBe(without);
+  expect(j.restore(doc, 'never there', 6000)).toBe(doc);
 });

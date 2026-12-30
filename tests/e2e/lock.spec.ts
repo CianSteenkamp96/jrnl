@@ -140,3 +140,56 @@ test('the app still locks, and keeps every word, when another device deleted the
   await phone.tap('Done');
   await expect(phone.heading('Garden')).toBeVisible();
 });
+
+test('a new password has to be typed twice the same, and not be too short', async ({ phone, page }) => {
+  await phone.tap('Settings');
+  const app = page.getByRole('switch', { name: /App password/ });
+  await app.click();
+  await phone.field('New password').fill('geheim');
+  await phone.field('Same password again').fill('gehiem');
+  await phone.tap('Turn on');
+  await expect(page.getByText('These are not the same.')).toBeVisible();
+  for (const field of ['New password', 'Same password again']) await phone.field(field).fill('abc');
+  await phone.tap('Turn on');
+  await expect(page.getByText('Use at least four characters.')).toBeVisible();
+  await phone.tap('Cancel');
+  await expect(app).not.toBeChecked();
+});
+
+test('guessing the password gets slow', async ({ phone, page }) => {
+  await turnOn(phone);
+  await phone.away(61_000);
+  const wait = page.getByText(/Try again in \d+ seconds/);
+  for (let tries = 0; tries < 20 && !(await wait.isVisible()); tries++) {
+    await phone.field('Password').fill('wrong');
+    await phone.tap('Unlock');
+    await expect(phone.field('Password')).toHaveValue('');
+  }
+  await expect(wait).toBeVisible();
+  await phone.field('Password').fill('geheim'); // also the right one has to wait
+  await phone.tap('Unlock');
+  await expect(phone.field('Password')).toHaveValue('');
+  await page.clock.fastForward(31_000);
+  await phone.field('Password').fill('geheim');
+  await phone.tap('Unlock');
+  await expect(phone.heading('Settings')).toBeVisible();
+});
+
+test('a fingerprint cannot be used when the phone has none, or refuses', async ({ phone, page }) => {
+  await turnOn(phone);
+  const finger = page.getByRole('switch', { name: /Fingerprint/ });
+  await phone.android(() => {
+    window.android.answers['Guard.available'] = () => ({ fingerprint: false });
+  });
+  await finger.click();
+  await expect(page.getByRole('status')).toContainText('Add a fingerprint in Android');
+  await phone.android(() => {
+    window.android.answers['Guard.available'] = () => ({ fingerprint: true });
+    window.android.answers['Guard.trust'] = () => {
+      throw new Error('Android said no.');
+    };
+  });
+  await finger.click();
+  await expect(page.getByRole('status')).toContainText('Android said no.');
+  await expect(finger).not.toBeChecked();
+});

@@ -30,3 +30,25 @@ test('an entry whose chapter is missing counts as damaged', () => {
   broken.journal.chapters = {};
   expect(() => readBackup(JSON.stringify(broken))).toThrow(/damaged/);
 });
+
+test.each<[string, (doc: Record<'chapters' | 'entries' | 'bin', Record<string, object>>) => unknown]>([
+  [
+    'a time that is not a number',
+    (d) => Object.assign(d.entries['c/2026-12-26'] as object, { updatedAt: 'x' }),
+  ],
+  ['a time that is missing', (d) => Object.assign(d.entries['c/2026-12-26'] as object, { updatedAt: null })],
+  ['an odd mark for gone', (d) => Object.assign(d.chapters.c as object, { gone: 'no' })],
+  [
+    'an entry under another day',
+    (d) => Object.assign(d.entries['c/2026-12-26'] as object, { date: '2026-12-25' }),
+  ],
+  ['something in the bin under another name', (d) => Object.assign(d.bin.b as object, { id: 'z' })],
+  ['something in the bin without words', (d) => Object.assign(d.bin.b as object, { text: 5 })],
+  ['something in the bin without a time', (d) => Object.assign(d.bin.b as object, { deletedAt: null })],
+])('%s counts as damaged', (_, spoil) => {
+  const full = j.deleteEntry(j.writeEntry(doc, 'c', '2026-12-25', 'Old', 3), 'c', '2026-12-25', 'b', 4);
+  expect(readBackup(writeBackup(full))).toEqual(full);
+  const file = JSON.parse(writeBackup(full));
+  spoil(file.journal);
+  expect(() => readBackup(JSON.stringify(file))).toThrow(/damaged/);
+});

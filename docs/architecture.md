@@ -57,6 +57,10 @@ Files are found by a label that only JRNL can see, not by name or place, so the 
 
 Android's recogniser stops at every pause. `Dictation.java` starts it again until the person taps stop, or is silent for three minutes. It keeps the screen on, because Android stops the microphone when the app is out of sight. When Android's recogniser trips, it tries again for twenty seconds (`Patience`) before it gives up. It uses the phone's own recogniser when that has the language, and Google's otherwise. `Dictator` passes the words on to the field that is listening now, and `SpokenField` puts them at the cursor.
 
+## Jurno
+
+A **chat** (`JurnoChat`) gathers the entries it is about, sends them with the question to a `ChatModel`, and grows while the answer comes in. `JurnoChats` holds all of them and keeps them under one key on the phone. They are not part of the journal, so they are not in Drive or in an export ([issue 26](https://github.com/CianSteenkamp96/jrnl/issues/26)). A question that is still waiting when the app closes can be asked again. See [decision 7](decisions/0007-jurno-on-chatgpt.md).
+
 ## Sharing
 
 `ShareActivity` takes in what another app shares and hands it to the one JRNL that runs in its own window. Some apps start the receiver inside _their_ window. If that were `MainActivity`, two JRNLs would run at once, each with its own copy of the journal in memory, and the last one to save would win.

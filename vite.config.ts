@@ -15,7 +15,7 @@ export default defineConfig({
     include: ['tests/unit/**/*.test.ts'],
     coverage: {
       include: ['src/domain/**', 'src/app/**'],
-      thresholds: { lines: 90, functions: 90, branches: 85 },
+      thresholds: { lines: 95, functions: 95, branches: 90 },
     },
   },
 });
