@@ -10,6 +10,7 @@ The same words are used in the app, the code and the documentation.
 | **Locked / closed** | A locked chapter needs the password. It is closed until somebody gives it, and closes when they leave the chapter.   |
 | **Entry**           | What was written in one chapter on one day. There is never a second entry for the same chapter and day.              |
 | **Jurno**           | The AI chat about the journal. It only reads.                                                                        |
+| **Chat**            | One conversation with Jurno. It is kept on this device only, and is locked when a chapter that it read is locked.    |
 | **Source**          | An entry that Jurno got to read, with the number by which it refers to it.                                           |
 | **Draft**           | An entry while it is open for writing (`EntryDraft`).                                                                |
 | **Bin**             | Deleted chapters and entries, kept for 30 days.                                                                      |

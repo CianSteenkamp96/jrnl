@@ -3,7 +3,7 @@ import type { BackupWatch } from '../app/backupWatch';
 import type { Dictator } from '../app/dictator';
 import type { DriveSync } from '../app/driveSync';
 import type { JournalStore } from '../app/journalStore';
-import type { JurnoChat } from '../app/jurnoChat';
+import type { JurnoChats } from '../app/jurnoChats';
 import type { Clock } from '../app/ports';
 import type { SafeStorage } from '../app/safeStorage';
 import type { Settings } from '../app/settings';
@@ -28,7 +28,7 @@ export interface Services {
   updates: Updates;
   chatGpt: ChatGptAccount;
   models: ChatGptModel;
-  jurno: JurnoChat;
+  chats: JurnoChats;
   dictator: Dictator | null;
   native: Native | null;
 }
@@ -46,8 +46,8 @@ export interface Screen {
 }
 export interface MakeScreen {
   (ui: Ui): Screen;
-  /** The chapter that the screen is about, see aboutChapter(). */
-  chapterId?: () => string | null;
+  /** The chapters that the screen shows something of, see aboutChapters(). */
+  chapterIds?: () => string[];
 }
 interface Place {
   make: MakeScreen;
@@ -95,7 +95,7 @@ export class Ui {
   }
   private draw() {
     if (this.covered) return; // uncover() draws it
-    this.services.lock.keepOpen(this.places.flatMap(({ make }) => make.chapterId?.() ?? []));
+    this.services.lock.keepOpen(this.places.flatMap(({ make }) => make.chapterIds?.() ?? []));
     this.hide();
     this.screen = this.place.make(this);
     this.main.replaceChildren(this.screen.el);
@@ -136,11 +136,11 @@ export class Ui {
     this.away();
     this.draw();
   }
-  isAbout = (chapterId: string) => !this.covered && this.place.make.chapterId?.() === chapterId;
+  /** Is this the screen now? */
+  isAt = (make: MakeScreen) => !this.covered && this.place.make === make;
   /** Ask for the password when this screen is about a chapter that is closed by now. */
   closeUp() {
-    const id = this.place.make.chapterId?.();
-    if (id && this.services.lock.isClosed(id)) this.redraw();
+    if (this.place.make.chapterIds?.().some((id) => this.services.lock.isClosed(id))) this.redraw();
   }
   /** The person was away for long. What the password opened before has to go. */
   timeUp() {

@@ -322,8 +322,25 @@ describe('asking', () => {
         input: [{ role: 'user', content: 'Hi' }],
         store: false,
         stream: true,
+        reasoning: { effort: 'low' }, // or it thinks for a long time first
       },
     });
+  });
+  test('a model that does not take that thinks at its own pace, and is not asked for it again', async () => {
+    const model = await ready();
+    const works = openai['/v1/responses'];
+    openai['/v1/responses'] = (call) =>
+      call.json?.reasoning
+        ? { status: 400, json: { error: { message: 'Unsupported', param: 'reasoning.effort' } } }
+        : (works?.(call) ?? {});
+    expect(await ask(model)).toBe('Héllo');
+    expect(await ask(model)).toBe('Héllo');
+    expect(sent('/v1/responses').map((c) => 'reasoning' in (c.json ?? {}))).toEqual([true, false, false]);
+  });
+  test('another mistake in the request is not tried again', async () => {
+    openai['/v1/responses'] = () => ({ status: 400, json: { error: { message: 'Bad', param: 'input' } } });
+    await expect(ask(await ready())).rejects.toThrow(/Bad/);
+    expect(sent('/v1/responses')).toHaveLength(1);
   });
   test('uses the model that was chosen', async () => {
     const model = await ready();

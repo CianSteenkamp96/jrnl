@@ -8,6 +8,17 @@ const API = 'https://api.openai.com/v1';
 interface OpenAiError {
   code?: string;
   message?: string;
+  /** The part of the request that is wrong. */
+  param?: string | null;
+}
+/** OpenAI does not take this part of the request. */
+class NotTaken extends ModelError {
+  constructor(
+    readonly param: string,
+    { problem, message }: ModelError,
+  ) {
+    super(problem, message);
+  }
 }
 interface StreamEvent {
   type: string;
@@ -91,6 +102,8 @@ export class ChatGptModel implements ChatModel {
   private modelsOf: string | null = null;
   /** The page did not get through and Android did. A question must not be asked twice to find that out again. */
   private byAndroid = false;
+  /** Models that do not let us say how long they may think. */
+  private readonly ownPace = new Set<string>();
 
   constructor(
     private readonly account: ChatGptAccount,
@@ -127,7 +140,8 @@ export class ChatGptModel implements ChatModel {
     if (res.ok) return res;
     const { error, detail } = await res.json().catch(() => ({}));
     if (res.status === 401) throw new ModelError('signin', 'Please connect ChatGPT again.');
-    throw explain(error ?? { message: detail }, String(res.status));
+    const problem = explain(error ?? { message: detail }, String(res.status));
+    throw res.status === 400 && error?.param ? new NotTaken(error.param, problem) : problem;
   }
 
   async list(): Promise<{ id: string; name: string }[]> {
@@ -157,17 +171,22 @@ export class ChatGptModel implements ChatModel {
     { instructions, messages, signal }: Parameters<ChatModel['answer']>[0],
     onText: (text: string) => void,
   ): Promise<void> {
+    const model = await this.chosen();
     const body = {
-      model: await this.chosen(),
+      model,
       instructions,
       input: messages,
       store: false, // OpenAI does not keep the conversation for us
       stream: true,
     };
-    const res = await this.call('/responses', {
-      method: 'POST',
-      body: JSON.stringify(body),
-      signal,
+    const post = (more: object) =>
+      this.call('/responses', { method: 'POST', body: JSON.stringify({ ...body, ...more }), signal });
+    // Looking things up in entries needs little thinking, and thinking is a good part of the wait.
+    const quick = { reasoning: { effort: 'low' } };
+    const res = await post(this.ownPace.has(model) ? {} : quick).catch((e) => {
+      if (!(e instanceof NotTaken && e.param.startsWith('reasoning'))) throw e;
+      this.ownPace.add(model);
+      return post({});
     });
     const brokeOff = new ModelError('offline', 'The answer broke off.');
     if (!res.body) throw brokeOff;

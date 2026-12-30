@@ -32,29 +32,27 @@ export const lockScreen =
   });
 
 /**
- * A screen that shows a chapter. Every one of them is made with this: while the chapter is closed, it asks for the
- * password instead. The chapter stays open as long as a screen about it is on the way back.
+ * A screen that shows something of these chapters. Every one of them is made with this: while one of the chapters is
+ * closed, it asks for the password instead. They stay open as long as a screen about them is on the way back.
  */
-export const aboutChapter = (chapterId: () => string | null, make: MakeScreen): MakeScreen =>
-  Object.assign(
-    (ui: Ui) => {
-      const { lock, store } = ui.services;
-      const id = chapterId();
-      if (!id || !lock.isClosed(id)) return make(ui);
-      const open = () => {
-        if (!ui.isAbout(id)) return; // gone elsewhere in the meantime
-        lock.openChapter(id);
-        ui.redraw();
-      };
-      return {
-        el: h(
-          'div',
-          { class: 'screen' },
-          bar(ui, ''),
-          door(ui, chapterById(store.journal, id)?.title ?? 'Locked', open),
-        ),
-        changed: () => {}, // somebody may be typing the password
-      };
-    },
-    { chapterId },
-  );
+export function aboutChapters(chapterIds: () => string[], title: string, make: MakeScreen): MakeScreen {
+  const guarded: MakeScreen = (ui: Ui) => {
+    const { lock, store } = ui.services;
+    const ids = chapterIds();
+    if (!ids.some((id) => lock.isClosed(id))) return make(ui);
+    const open = () => {
+      if (!ui.isAt(guarded)) return; // gone elsewhere in the meantime
+      for (const id of ids) lock.openChapter(id);
+      ui.redraw();
+    };
+    const name = ids.length === 1 ? chapterById(store.journal, ids[0] as string)?.title : null;
+    return {
+      el: h('div', { class: 'screen' }, bar(ui, ''), door(ui, name ?? title, open)),
+      changed: () => {}, // somebody may be typing the password
+    };
+  };
+  guarded.chapterIds = chapterIds;
+  return guarded;
+}
+export const aboutChapter = (chapterId: () => string, make: MakeScreen): MakeScreen =>
+  aboutChapters(() => [chapterId()], 'Locked', make);

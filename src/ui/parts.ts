@@ -67,9 +67,12 @@ export const binned = (ui: Ui, what: string, id: string) =>
 
 /** Asks before something goes to the bin. */
 export const deleteSheet = (ui: Ui, title: string, text: string, remove: () => void) =>
+  confirmSheet(ui, title, `${text} You can put it back for ${BIN_DAYS} days.`, remove);
+
+export const confirmSheet = (ui: Ui, title: string, text: string, remove: () => void) =>
   ui.sheet(
     title,
-    h('p', {}, `${text} You can put it back for ${BIN_DAYS} days.`),
+    h('p', {}, text),
     h(
       'div',
       { class: 'ends' },

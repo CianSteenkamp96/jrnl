@@ -1,6 +1,15 @@
 import { expect, test } from 'vitest';
 import * as j from '../../src/domain/journal';
-import { EVERYTHING, gather, instructions, parseAnswer, period, wordsOf } from '../../src/domain/jurno';
+import {
+  citedIn,
+  EVERYTHING,
+  gather,
+  instructions,
+  parseAnswer,
+  period,
+  scopeOf,
+  wordsOf,
+} from '../../src/domain/jurno';
 
 const doc = (() => {
   let d = j.addChapter(j.emptyJournal(), { id: 'a', title: 'Garden', color: 'green' }, 1);
@@ -45,6 +54,23 @@ test('a folder means the chapters that are in it now, and only those', () => {
   // Never more than was asked for: a folder that is gone is not "everything".
   expect(read(j.removeFolder(d, 'f', 6), 'f')).toEqual([]);
 });
+test('Jurno is told which folder a chapter is in, because people ask by that name', () => {
+  const d = j.fillFolder(j.addFolder(doc, { id: 'f', title: '2025-2026' }, 4), 'f', ['a'], 5);
+  const text = instructions(gather(d, EVERYTHING), '2026-12-26');
+  expect(text).toContain('chapter “Garden” in folder “2025-2026”\nPlanted garlic.');
+  expect(text).toContain('chapter “Work”\nLong day.');
+});
+test('"last 7 days" moves along with the days, and chosen dates stay', () => {
+  const about = { chapterId: 'a', folderId: null, from: '2026-12-01', to: '2026-12-02' };
+  expect(scopeOf({ ...about, when: 'week' }, '2026-12-26').from).toBe('2026-12-20');
+  expect(scopeOf({ ...about, when: 'week' }, '2026-12-27').from).toBe('2026-12-21');
+  expect(scopeOf({ ...about, when: 'dates' }, '2026-12-27')).toEqual({
+    chapterId: 'a',
+    folderId: null,
+    from: '2026-12-01',
+    to: '2026-12-02',
+  });
+});
 test('when it is too much, the newest entries are kept', () => {
   const { sources, leftOut } = gather(doc, EVERYTHING, 20);
   expect(sources.map((s) => [s.n, s.date])).toEqual([
@@ -78,6 +104,8 @@ test('numbers in an answer become the entries they stand for', () => {
     '.',
   ]);
 });
+test('the entries that an answer points to, each once', () =>
+  expect(citedIn('Rain [#3]. Garlic [#1]. Rain again [#3]. [#9]', sources).map((s) => s.n)).toEqual([3, 1]));
 test('a number that does not exist is left out, and so is Markdown bold', () =>
   expect(parseAnswer('**Rain** [#9] fell.', sources)).toEqual(['Rain ', ' fell.']));
 test('half a number at the end of an unfinished answer is not shown', () => {

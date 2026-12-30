@@ -519,6 +519,14 @@ mark {
   font-size: 14px;
   color: var(--soft);
 }
+.row.chat > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.row.chat > small {
+  flex: none;
+}
 .row select {
   background: var(--page);
   border: 1px solid var(--line);

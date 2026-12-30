@@ -47,8 +47,6 @@ async function derive(password: string, salt: string, iterations: number): Promi
 export class AppLock {
   /** The whole app is locked now. */
   locked: boolean;
-  /** Called with chapters that were open and are not any more. */
-  onClosed: (chapterIds: string[]) => void = () => {};
   /** Locked chapters that may be read now. */
   private readonly open = new Set<string>();
   private leftAt: number | null = null;
@@ -183,9 +181,7 @@ export class AppLock {
   /** Only these chapters are still in use; the others close. */
   keepOpen(chapterIds: Iterable<string>) {
     const used = new Set(chapterIds);
-    const closed = [...this.open].filter((id) => !used.has(id));
-    for (const id of closed) this.open.delete(id);
-    if (closed.length) this.onClosed(closed);
+    for (const id of [...this.open]) if (!used.has(id)) this.open.delete(id);
   }
 
   /** With a lock on the app, a chapter behind it stays open: the same password would only be asked twice. */

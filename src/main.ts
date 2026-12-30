@@ -5,7 +5,7 @@ import { BackupWatch } from './app/backupWatch';
 import { Dictator } from './app/dictator';
 import { DriveSync } from './app/driveSync';
 import { JournalStore } from './app/journalStore';
-import { JurnoChat } from './app/jurnoChat';
+import { JurnoChats } from './app/jurnoChats';
 import { SafeStorage } from './app/safeStorage';
 import { Settings } from './app/settings';
 import { Updates } from './app/updates';
@@ -52,12 +52,12 @@ async function start(root: HTMLElement) {
   };
   const updates = new Updates(__APP_VERSION__, latest, storage, clock);
   const models = new ChatGptModel(chatGpt, storage, native?.http);
-  const jurno = new JurnoChat(
-    models,
-    () => without(store.journal, (id) => lock.isClosed(id)),
-    () => toDate(new Date(clock.now())),
-  );
-  lock.onClosed = (ids) => jurno.forget(ids);
+  const chats = await JurnoChats.open(storage, {
+    model: models,
+    journal: () => without(store.journal, (id) => lock.isClosed(id)),
+    today: () => toDate(new Date(clock.now())),
+    clock,
+  });
   const dictator = native && new Dictator(native.dictation);
   const ui = new Ui(
     root,
@@ -73,13 +73,14 @@ async function start(root: HTMLElement) {
       updates,
       chatGpt,
       models,
-      jurno,
+      chats,
       dictator,
       native,
     },
     homeScreen,
   );
 
+  chats.changed = ui.refresh;
   followKeyboard(root);
 
   // ---------- the lock
@@ -92,7 +93,7 @@ async function start(root: HTMLElement) {
     );
   if (lock.locked) showLock();
   // Only now: while the app runs, words that are still being written may bring a chapter back.
-  void lock.forget((id) => store.journal.chapters[id]?.gone === true);
+  void lock.forget((id) => store.journal.chapters[id]?.gone === true && !chats.readIn(id));
 
   // ---------- backing up, a moment after the last change
   let syncTimer = 0;

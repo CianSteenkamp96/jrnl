@@ -5,7 +5,7 @@ import { dictationBar } from '../dictationBar';
 import { button, h, iconButton } from '../dom';
 import { bar, binned } from '../parts';
 import type { MakeScreen } from '../ui';
-import { askAbout, jurnoScreen } from './jurno';
+import { askJurno } from './jurno';
 import { aboutChapter } from './lock';
 
 const SAVE_AFTER = 500;
@@ -76,9 +76,9 @@ export const entryScreen = (at: { chapterId: string; date: DateText; add: boolea
         if (had) binned(ui, 'The entry', id);
       };
 
-      const askJurno = () => {
+      const ask = () => {
         const { chapterId } = at;
-        ui.open(jurnoScreen(askAbout(ui, { chapterId, when: 'dates', from: draft.date, to: draft.date })));
+        askJurno(ui, { chapterId, when: 'dates', from: draft.date, to: draft.date });
       };
 
       const dictation = dictationBar(ui, text, typed);
@@ -89,7 +89,7 @@ export const entryScreen = (at: { chapterId: string; date: DateText; add: boolea
         bar(
           ui,
           chapter?.title ?? '',
-          iconButton('ask', 'Ask Jurno', askJurno),
+          iconButton('ask', 'Ask Jurno', ask),
           iconButton('bin', 'Delete entry', remove),
           button('Done', ui.back),
         ),
