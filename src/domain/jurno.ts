@@ -2,15 +2,17 @@
 // number, which it puts behind what it says about that entry: [#12].
 
 import { type DateText, daysBefore, weekday } from './dates';
-import { chapters, entriesOf, type Journal } from './journal';
+import { chapters, entriesOf, folderOf, type Journal } from './journal';
 
 /** Which entries a question is about. null means no limit. */
 export interface Scope {
   chapterId: string | null;
+  /** The chapters that are in this folder when the question is asked. */
+  folderId: string | null;
   from: DateText | null;
   to: DateText | null;
 }
-export const EVERYTHING: Scope = { chapterId: null, from: null, to: null };
+export const EVERYTHING: Scope = { chapterId: null, folderId: null, from: null, to: null };
 
 export const PERIODS = {
   any: 'Any time',
@@ -44,10 +46,11 @@ export interface Reading {
 /** In characters: some 75,000 tokens, or a hundred and fifty pages. */
 const LIMIT = 300_000;
 
-export function gather(doc: Journal, { chapterId, from, to }: Scope, limit = LIMIT): Reading {
+export function gather(doc: Journal, { chapterId, folderId, from, to }: Scope, limit = LIMIT): Reading {
   const [first, last] = from && to && from > to ? [to, from] : [from, to];
   const all = chapters(doc)
     .filter((c) => chapterId === null || c.id === chapterId)
+    .filter((c) => folderId === null || folderOf(doc, c)?.id === folderId)
     .flatMap((c) => entriesOf(doc, c.id).map((e) => ({ ...e, title: c.title })))
     .filter((e) => (!first || e.date >= first) && (!last || e.date <= last))
     .sort((a, b) => a.date.localeCompare(b.date) || a.title.localeCompare(b.title));

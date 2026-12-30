@@ -28,9 +28,22 @@ test('a chapter, a range of dates, one entry, or a mix', () => {
   expect(dates({ ...EVERYTHING, chapterId: 'a' })).toEqual(['2026-12-10', '2026-12-12']);
   expect(dates({ ...EVERYTHING, from: '2026-12-11' })).toEqual(['2026-12-11', '2026-12-12']);
   expect(dates({ ...EVERYTHING, to: '2026-12-11' })).toEqual(['2026-12-10', '2026-12-11']);
-  expect(dates({ chapterId: 'a', from: '2026-12-12', to: '2026-12-12' })).toEqual(['2026-12-12']);
+  expect(dates({ ...EVERYTHING, chapterId: 'a', from: '2026-12-12', to: '2026-12-12' })).toEqual([
+    '2026-12-12',
+  ]);
   expect(dates({ ...EVERYTHING, from: '2026-12-12', to: '2026-12-10' })).toHaveLength(3); // the wrong way round
   expect(dates({ ...EVERYTHING, chapterId: 'c' })).toEqual([]);
+});
+test('a folder means the chapters that are in it now, and only those', () => {
+  let d = j.addFolder(doc, { id: 'f', title: 'Free time' }, 4);
+  d = j.fillFolder(d, 'f', ['a'], 5);
+  const read = (d: j.Journal, folderId: string) =>
+    gather(d, { ...EVERYTHING, folderId }).sources.map((s) => s.date);
+  expect(read(d, 'f')).toEqual(['2026-12-10', '2026-12-12']);
+  expect(read(j.fillFolder(d, 'f', ['a', 'b'], 6), 'f')).toHaveLength(3);
+  expect(gather(d, { ...EVERYTHING, folderId: 'f', from: '2026-12-11' }).sources).toHaveLength(1);
+  // Never more than was asked for: a folder that is gone is not "everything".
+  expect(read(j.removeFolder(d, 'f', 6), 'f')).toEqual([]);
 });
 test('when it is too much, the newest entries are kept', () => {
   const { sources, leftOut } = gather(doc, EVERYTHING, 20);

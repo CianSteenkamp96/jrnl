@@ -112,13 +112,13 @@ test('reads only the chapter and the days that were chosen', async ({ phone, pag
   await phone.write('Long day.');
   await phone.tap('Ask Jurno');
   await phone.tap('Connect ChatGPT');
-  await expect(phone.field('Chapter')).toHaveValue(/.+/); // it starts with the chapter you came from
+  await expect(phone.field('About')).toHaveValue(/.+/); // it starts with the chapter you came from
   await ask(phone, 'One');
   await expect(page.getByText('Fine.')).toHaveCount(1);
   expect(asked[0]?.instructions).toContain('Long day.');
   expect(asked[0]?.instructions).not.toContain('garlic');
 
-  await phone.field('Chapter').selectOption('Everything');
+  await phone.field('About').selectOption('Everything');
   await phone.field('When').selectOption('Dates…');
   await phone.field('From').fill('2026-12-11');
   await phone.field('To').fill('2026-12-12');
@@ -127,6 +127,79 @@ test('reads only the chapter and the days that were chosen', async ({ phone, pag
   expect(asked[1]?.instructions).toContain('It rained.');
   expect(asked[1]?.instructions).not.toMatch(/garlic|Long day/);
   expect(asked[1]?.input).toHaveLength(3);
+});
+
+test('reads only the chapters in the folder that was chosen', async ({ phone, page }) => {
+  const { asked } = await fakeOpenAi(phone, () => 'Fine.');
+  await phone.tap('Back');
+  for (const [title, text] of [
+    ['Running', 'Ran far.'],
+    ['Work', 'Long day.'],
+  ] as const) {
+    await phone.newChapter(title);
+    await phone.write(text);
+    await phone.tap('Back');
+  }
+  await phone.tap('Ask Jurno');
+  await phone.tap('Connect ChatGPT');
+  await expect(phone.field('About').locator('optgroup')).toHaveCount(0); // nothing about folders without folders
+  await phone.tap('Back');
+  await phone.tap('New folder');
+  await phone.field('Name').fill('Free time');
+  for (const name of ['Garden', 'Running']) await page.getByRole('checkbox', { name }).check();
+  await phone.tap('Create');
+
+  await phone.tap('Ask Jurno'); // it starts with the folder you came from
+  await expect(phone.field('About').locator('option:checked')).toHaveText('All of Free time');
+  await ask(phone, 'One');
+  await expect(page.getByText('Fine.')).toHaveCount(1);
+  expect(asked[0]?.instructions).toMatch(/garlic[\s\S]*Ran far/);
+  expect(asked[0]?.instructions).not.toContain('Long day');
+
+  const groups = phone.field('About').locator('optgroup');
+  expect(await groups.evaluateAll((all) => all.map((g) => (g as HTMLOptGroupElement).label))).toEqual([
+    'Free time',
+    'No folder',
+  ]);
+  await phone.field('About').selectOption('Work');
+  await ask(phone, 'Two');
+  await expect(page.getByText('Fine.')).toHaveCount(2);
+  expect(asked[1]?.instructions).not.toMatch(/garlic|Ran far/);
+
+  await phone.tap('Clear');
+  await phone.tap('Back');
+  await phone.tap('Back');
+  await phone.tap('Ask Jurno');
+  await phone.field('About').selectOption('All of Free time');
+  await ask(phone, 'Three');
+  await expect(page.getByText('Fine.')).toHaveCount(1);
+  expect(asked[2]?.instructions).not.toContain('Long day');
+});
+
+test('a locked chapter in a folder is not read along', async ({ phone, page }) => {
+  const { asked } = await fakeOpenAi(phone, () => 'Fine.');
+  await phone.tap('Back');
+  await phone.newChapter('Secret');
+  await phone.write('Nobody knows.');
+  await phone.tap('Chapter options');
+  await page.getByRole('switch', { name: /Lock this chapter/ }).click();
+  await phone.tap('Save');
+  await phone.field('New password').fill('geheim');
+  await phone.field('Same password again').fill('geheim');
+  await phone.tap('Turn on');
+  await expect(phone.field('New password')).toHaveCount(0);
+  await phone.tap('Back');
+  await phone.tap('New folder');
+  await phone.field('Name').fill('Mine');
+  for (const name of ['Garden', 'Secret']) await page.getByRole('checkbox', { name }).check();
+  await phone.tap('Create');
+  await phone.tap('Ask Jurno');
+  await phone.tap('Connect ChatGPT');
+  await expect(phone.field('About').locator('option:checked')).toHaveText('All of Mine, except locked');
+  await ask(phone, 'One');
+  await expect(page.getByText('Fine.')).toBeVisible();
+  expect(asked[0]?.instructions).toContain('garlic');
+  expect(asked[0]?.instructions).not.toContain('Nobody knows');
 });
 
 test('one entry, asked about by voice', async ({ phone, page }) => {
