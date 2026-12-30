@@ -242,6 +242,13 @@ step('the browser hands its answer to the app, and the app comes back');
 
 // ---------- the lock
 const hidden = () => flags().includes('SECURE');
+/** Android hides the window a moment after the page asks for it. */
+const getsHidden = async (why) => {
+  const began = Date.now();
+  while (!hidden() && Date.now() - began < 2000) await wait(50);
+  assert.equal(hidden(), true, why);
+  console.log(`    hidden after ${Date.now() - began} ms`);
+};
 await tap(page, 'Back');
 
 const lockSwitch = () => page.getByRole('switch', { name: /Lock this chapter/ });
@@ -253,7 +260,7 @@ await page.getByLabel('New password', { exact: true }).fill('geheim');
 await page.getByLabel('Same password again', { exact: true }).fill('geheim');
 await tap(page, 'Turn on');
 await page.getByRole('dialog').waitFor({ state: 'detached' });
-assert.equal(hidden(), true, 'a locked chapter that is open is hidden in the list of recent apps');
+await getsHidden('a locked chapter that is open is hidden in the list of recent apps');
 await tap(page, 'Back');
 await wait(1800);
 assert.equal(hidden(), false, 'and the rest of the app is not');
@@ -279,7 +286,7 @@ await page.getByLabel('New password', { exact: true }).fill('geheim');
 await page.getByLabel('Same password again', { exact: true }).fill('geheim');
 await tap(page, 'Turn on');
 await page.locator('[role=switch][aria-checked=true]').waitFor();
-assert.equal(hidden(), true, 'the app is hidden in the list of recent apps');
+await getsHidden('the app is hidden in the list of recent apps');
 shell(`am force-stop ${APP}`);
 open();
 page = await connect('.lock');
