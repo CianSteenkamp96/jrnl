@@ -420,11 +420,38 @@ test('a chat can be deleted, from the list or when it is open, and put back', as
   await phone.tap('Undo');
   await phone.tap('Ask Jurno');
   await phone.hold(/^One/);
-  await phone.tap('Delete');
+  await phone.tap('Delete chat');
   await expect(page.getByText('There are no chats.')).toBeVisible();
   await phone.restart();
   await phone.tap('Ask Jurno');
   await expect(phone.field('About')).toBeVisible(); // nothing to choose from, so a new one
+});
+
+test('the title of a chat can be changed, when it is open or from the list', async ({ phone, page }) => {
+  await fakeOpenAi(phone, () => 'Fine.');
+  await phone.tap('Ask Jurno');
+  await phone.tap('Connect ChatGPT');
+  await expect(phone.button('Chat options')).toBeHidden(); // there is nothing to name yet
+  await ask(phone, 'What did I do in the garden this year?');
+  await expect(page.getByText('Fine.')).toBeVisible();
+  await expect(phone.heading('Jurno')).toBeVisible();
+  await phone.tap('Chat options');
+  await expect(phone.field('Title')).toHaveValue('What did I do in the garden this year?');
+  await phone.field('Title').fill('My garden');
+  await phone.tap('Save');
+  await expect(phone.heading('My garden')).toBeVisible();
+  await expect(page.locator('.mine')).toHaveText('What did I do in the garden this year?');
+  await phone.restart();
+
+  await phone.tap('Ask Jurno');
+  await phone.hold(/^My garden/);
+  await phone.field('Title').fill('Garden 2026');
+  await phone.tap('Save');
+  await expect(page.locator('.chat')).toHaveText(/^Garden 2026/);
+  await phone.hold(/^Garden 2026/);
+  await phone.field('Title').fill('');
+  await phone.tap('Save');
+  await expect(page.locator('.chat')).toHaveText(/^What did I do in the garden/);
 });
 
 test('a chat about a locked chapter needs the password', async ({ phone, page }) => {
@@ -433,6 +460,9 @@ test('a chat about a locked chapter needs the password', async ({ phone, page })
   await phone.tap('Connect ChatGPT');
   await ask(phone, 'What is my secret?');
   await expect(page.getByText('You planted garlic')).toBeVisible();
+  await phone.tap('Chat options');
+  await phone.field('Title').fill('My secret garlic');
+  await phone.tap('Save');
   await phone.tap('Back');
   await phone.tap('Chapter options');
   await page.getByRole('switch', { name: /Lock this chapter/ }).click();
@@ -456,6 +486,10 @@ test('a chat about a locked chapter needs the password', async ({ phone, page })
   await phone.tap('Back');
   await phone.hold(/^Locked chat/);
   await expect(phone.field('Password')).toBeVisible();
+  expect(await page.content()).not.toMatch(/secret|garlic/);
+  await phone.field('Password').fill('geheim');
+  await phone.tap('Continue');
+  await expect(phone.field('Title')).toHaveValue('My secret garlic');
 });
 
 for (const colorScheme of ['light', 'dark'] as const) {
@@ -479,6 +513,11 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await page.screenshot({ path: `shots/${colorScheme}-8-jurno.png` });
     await phone.tap('New chat');
     await ask(phone, 'What are the plans for the garden that I keep on putting off?');
+    await phone.tap('Chat options');
+    await phone.field('Title').fill('Garden plans');
+    await page.screenshot({ path: `shots/${colorScheme}-9-chat-options.png` });
+    await phone.tap('Save');
+    await page.screenshot({ path: `shots/${colorScheme}-9-chat.png` });
     await phone.tap('Back');
     await phone.tap('Back');
     await page.screenshot({ path: `shots/${colorScheme}-9-home.png` });

@@ -12,6 +12,8 @@ export interface Message {
 /** What is kept of a chat on the disk. */
 export interface SavedChat {
   id: string;
+  /** The title that the person gave it. Chats from before 1.5.1 do not have this. */
+  name?: string | null;
   about: About;
   messages: Message[];
   /** The last question, when it got no answer at all. */
@@ -35,6 +37,7 @@ const REMEMBER = 20;
 /** One conversation with Jurno about the journal. It only reads. */
 export class JurnoChat {
   readonly id: string;
+  name: string | null;
   about: About;
   messages: Message[];
   unanswered: string | null;
@@ -57,6 +60,7 @@ export class JurnoChat {
     private readonly keep: () => void,
   ) {
     this.id = saved.id;
+    this.name = saved.name ?? null;
     this.about = saved.about;
     this.messages = saved.messages;
     this.unanswered = saved.unanswered;
@@ -68,18 +72,24 @@ export class JurnoChat {
   get busy() {
     return this.running !== null;
   }
-  /** The first question. Without one there is nothing to keep yet. */
+  /** Its own title, or else the first question. Without a question there is nothing to keep yet. */
   get title(): string | null {
-    return this.messages[0]?.text ?? this.unanswered;
+    const first = this.messages[0]?.text ?? this.unanswered;
+    return first === null ? null : (this.name ?? first);
+  }
+  /** Without a title, it goes by its first question again. */
+  rename(title: string) {
+    this.name = title.trim().replace(/\s+/g, ' ') || null;
+    this.keep();
   }
 
   /** An answer that is still coming in does not count: after a restart, its question can be asked again. */
   toSave(): SavedChat {
-    const { id, about, read, askedAt } = this;
+    const { id, name, about, read, askedAt } = this;
     const [messages, unanswered] = this.running
       ? [this.messages.slice(0, -2), this.messages.at(-2)?.text ?? null]
       : [this.messages, this.unanswered];
-    return { id, about: { ...about }, messages, unanswered, read, askedAt };
+    return { id, name, about: { ...about }, messages, unanswered, read, askedAt };
   }
 
   /** Never rejects; see `problem` and `unanswered`. */

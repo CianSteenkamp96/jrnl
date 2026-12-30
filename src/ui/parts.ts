@@ -13,7 +13,7 @@ import {
 import { button, h, icon, iconButton } from './dom';
 import type { Ui } from './ui';
 
-export const bar = (ui: Ui, title: string, ...actions: HTMLElement[]) =>
+export const bar = (ui: Ui, title: string | HTMLElement, ...actions: HTMLElement[]) =>
   h('header', { class: 'bar' }, iconButton('back', 'Back', ui.back), h('h1', {}, title), actions);
 
 /** A moment as "Today, 14:05" or "27 Dec, 14:05". */

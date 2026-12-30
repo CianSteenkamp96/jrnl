@@ -178,6 +178,31 @@ test('two chats can wait for an answer at the same time', async () => {
   expect([chat.busy, chat.messages[1]?.text]).toEqual([false, 'Yes.']);
   expect([other.busy, other.messages[1]?.text]).toEqual([true, '']);
 });
+test('a chat can get a title of its own, and goes back to the first question without one', async () => {
+  await answered(chat, 'One', 'Yes.');
+  await answered(chats.start({ ...ALL }), 'Two', 'No.');
+  const titles = async () => (await open()).list.map((c) => c.title);
+  changed = 0;
+  chat.rename('  Garlic, and\nwhen  ');
+  expect(chat.title).toBe('Garlic, and when');
+  expect(changed).toBe(1);
+  expect(await titles()).toEqual(['Two', 'Garlic, and when']); // in the same place
+  await answered(chat, 'Three', 'Yes.');
+  expect(await titles()).toEqual(['Garlic, and when', 'Two']);
+  expect(model.requests.at(-1)?.messages[0]?.content).toBe('One');
+  chat.rename('  ');
+  expect(await titles()).toEqual(['One', 'Two']);
+});
+test('chats from before they could get a title are still there', async () => {
+  await answered(chat, 'One', 'Yes.');
+  const saved = await storage.get<Record<string, unknown>[]>('jurno-chats');
+  await storage.set(
+    'jurno-chats',
+    saved?.map(({ name: _, ...old }) => old),
+  );
+  const [old] = (await open()).list;
+  expect([old?.title, old?.name]).toEqual(['One', null]);
+});
 test('a deleted chat stays away, also when its answer still comes, until it is put back', async () => {
   await answered(chat, 'One', 'Yes.');
   const asked = chat.ask('Two');
