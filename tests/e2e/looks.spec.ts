@@ -22,7 +22,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await shot('1-home');
     await phone.tap('Write today');
     await phone.tap('Dictate');
-    await phone.emit('Dictation', 'state', { listening: true, online: true });
+    await phone.emit('Dictation', 'state', { listening: true, online: true, ready: true });
     await phone.emit('Dictation', 'words', { text: 'vanoggend was dit koud', final: false });
     await shot('3-entry');
     await phone.tap('Back');

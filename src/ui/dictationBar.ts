@@ -1,4 +1,4 @@
-import type { SpeechProblem } from '../app/dictator';
+import { NOT_LISTENING, type SpeechProblem } from '../app/dictator';
 import { LANGUAGES, type Language } from '../app/settings';
 import { SpokenField } from '../app/spokenField';
 import { showCursor } from './cursor';
@@ -35,12 +35,13 @@ export function dictationBar(
   });
   /** Why it stopped by itself. Stays until dictation starts again, so that it can be read and passed on. */
   let stopped = '';
-  const show = ({ listening, online } = dictator.state) => {
-    mic.classList.toggle('on', listening);
+  const show = ({ listening, online, ready } = dictator.state) => {
+    mic.classList.toggle('on', ready);
     mic.setAttribute('aria-label', listening ? 'Stop dictating' : 'Dictate');
     mic.replaceChildren(icon(listening ? 'stop' : 'mic'));
     const hint = settings.get('language') === 'auto' ? AUTO : '';
-    note.textContent = listening ? (online ? 'Listening, through Google' : 'Listening') : stopped || hint;
+    const busy = !ready ? 'One moment…' : online ? 'Listening, through Google' : 'Listening';
+    note.textContent = listening ? busy : stopped || hint;
   };
   const heard = (fn: () => void) => {
     fn();
@@ -88,7 +89,7 @@ export function dictationBar(
     ({ auto }) => showLanguages(auto),
     () => {},
   );
-  show({ listening: false, online: false });
+  show(NOT_LISTENING);
   return {
     el: h('footer', { class: 'dictation' }, note, languages, mic),
     leave: () => {

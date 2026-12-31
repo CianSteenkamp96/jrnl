@@ -195,7 +195,7 @@ await page.getByRole('button', { name: 'Stop dictating' }).waitFor();
 await disconnect(); // the connection of this test also keeps the screen on
 await wait(9000);
 assert.equal(awake(), true, 'still listening after nine seconds of silence, and the screen stays on');
-page = await connect('.mic.on');
+page = await connect('.mic[aria-label="Stop dictating"]');
 await tap(page, 'Stop dictating');
 await page.getByRole('button', { name: 'Dictate' }).waitFor();
 await disconnect();
@@ -205,6 +205,72 @@ page = await connect('.mic');
 console.log('    dictation:', speech, await page.locator('.listening').textContent());
 await tap(page, 'Done');
 step('dictation goes on through silence, keeps the screen on, and stops when asked');
+
+// ---------- what recognisers do, with FakeSpeech.java in the place of the real one
+const recogniser = shell('settings get secure voice_recognition_service');
+shell(`settings put secure voice_recognition_service ${APP}/.FakeSpeech`);
+await tap(page, 'Back');
+const entry = page.getByLabel('Entry', { exact: true });
+const note = page.locator('.listening');
+/** Dictate an entry in this language. `check` runs while it listens. */
+const dictate = async (language, before, check) => {
+  await tap(page, 'New chapter');
+  await page.getByLabel('Title', { exact: true }).fill(`Spoken ${language}`);
+  await tap(page, 'Create');
+  await tap(page, 'Write today');
+  // Not a tap: the keyboard is just coming up and moves it.
+  await page.getByRole('radio', { name: language }).evaluate((el) => el.click());
+  await page.evaluate(() => {
+    if (!window.said) {
+      const keep = (what) => (e) => window.said.push({ what, ...e });
+      for (const what of ['words', 'state', 'problem'])
+        window.Capacitor.Plugins.Dictation.addListener(what, keep(what));
+    }
+    window.said = [];
+  });
+  await tap(page, 'Dictate');
+  await before?.();
+  await check();
+  await tap(page, 'Stop dictating');
+  await page.getByRole('button', { name: 'Dictate' }).waitFor();
+  const text = await entry.inputValue();
+  const said = await page.evaluate(() => window.said);
+  console.log(
+    `    ${language}: ${text}`,
+    said.map((e) => e.text ?? e.code ?? `${e.listening}/${e.ready}`),
+  );
+  await tap(page, 'Done');
+  await tap(page, 'Back');
+  return { text, said };
+};
+const reads = (text) =>
+  page.waitForFunction((t) => document.querySelector('textarea').value === t, text, { timeout: 15_000 });
+
+const long = await dictate(
+  'English',
+  async () => {
+    await note.getByText('One moment…').waitFor();
+    assert.equal(await page.locator('.mic.on').count(), 0, 'not red before it listens');
+    await page.locator('.mic.on').waitFor();
+    assert.match(await note.textContent(), /^Listening/);
+  },
+  () => reads('We walked to the beach. Then we had'),
+);
+assert.equal(long.text, 'We walked to the beach. Then we had coffee.');
+assert.equal(long.said.filter((e) => e.what === 'state' && e.ready).length, 1);
+step('dictation says when it really listens, and goes on through a pause without starting again');
+
+const oldWay = await dictate('Afrikaans', null, () => reads('Dit werk'));
+assert.match(oldWay.text, /^Dit werk/);
+assert.equal(oldWay.said.filter((e) => e.what === 'problem').length, 0);
+step('a recogniser that cannot go on through pauses is asked in the old way');
+
+const empty = await dictate('Nederlands', null, () => reads('De zon scheen daarna regende het'));
+const end = empty.said.findIndex((e) => e.what === 'words' && e.text === '' && e.final);
+assert.ok(end > 0 && end < empty.said.findIndex((e) => e.text === 'daarna regende het'));
+step('a phrase that ends without words is kept, and the page is told that it ended');
+shell(`settings put secure voice_recognition_service '${recogniser}'`);
+await tap(page, /^Long/);
 
 assert.match(
   (await plugin(page, 'DriveAuth', 'authorize', { email: null, interactive: false })).code,
@@ -363,6 +429,7 @@ await page.getByRole('button', { name: /^Garden/ }).waitFor();
 step('the lock holds after a restart');
 
 // ---------- Android clears the web view's storage because the phone is full
+await tap(page, /^Long/);
 await tap(page, 'Write today');
 await page.getByLabel('Entry', { exact: true }).fill('The last words.');
 shell('input keyevent KEYCODE_HOME');

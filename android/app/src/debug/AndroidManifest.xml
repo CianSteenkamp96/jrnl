@@ -1,10 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
     <!-- The emulator test has a server of its own, without a certificate. -->
     <application android:usesCleartextTraffic="true">
         <activity
             android:name="io.github.ciansteenkamp96.jrnl.OtherApp"
             android:exported="true"
             android:taskAffinity="other.app" />
+        <service
+            android:name="io.github.ciansteenkamp96.jrnl.FakeSpeech"
+            android:exported="true"
+            android:permission="android.permission.BIND_SPEECH_RECOGNITION_SERVICE"
+            tools:targetApi="33">
+            <intent-filter>
+                <action android:name="android.speech.RecognitionService" />
+            </intent-filter>
+        </service>
     </application>
 </manifest>
