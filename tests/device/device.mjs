@@ -43,7 +43,7 @@ const onScreen = async (page, { x, y }) => {
       once: true,
     });
   });
-  const probe = 200; // in the bar with the title, where a tap does nothing
+  const probe = 160; // in the bar with the title, where a tap does nothing
   await touch(`input tap 400 ${probe}`);
   const [ratio, inPage] = await page.evaluate(() => [devicePixelRatio, window.probe]);
   assert.ok(inPage >= 0, 'the tap reached the page');
@@ -227,7 +227,7 @@ const server = createServer((request, response) => {
     response.writeHead(request.url === '/full' ? 429 : 200, { 'Content-Type': 'text/event-stream' });
     for (let at = 0; at < answer.length && !response.destroyed; at += 9) {
       response.write(answer.subarray(at, at + 9)); // the last cut is in the middle of the ë
-      await wait(400);
+      await wait(1000);
     }
     if (request.url === '/broken') response.destroy();
     else if (request.url !== '/endless') response.end();
@@ -258,7 +258,7 @@ const stream = (path, stopAfter = 0) =>
       const headers = { Authorization: 'Bearer x', 'Content-Type': 'application/json' };
       const body = '{"q":"één"}';
       const { status } = await Stream.start({ id, url, method: 'POST', headers, body });
-      const problem = await Promise.race([end, new Promise((r) => setTimeout(r, 15_000, 'no end'))]);
+      const problem = await Promise.race([end, new Promise((r) => setTimeout(r, 25_000, 'no end'))]);
       for (const l of listeners) await l.remove();
       const text = new TextDecoder().decode(new Uint8Array(parts));
       return { status, text, problem, parts: times.length, took: times.at(-1) - times[0] };
@@ -268,7 +268,7 @@ const stream = (path, stopAfter = 0) =>
 const [slow, full, broken] = await Promise.all(['/', '/full', '/broken'].map((path) => stream(path)));
 console.log('    streamed:', JSON.stringify(slow));
 assert.deepEqual([slow.status, slow.text, slow.problem], [200, 'Bearer x {"q":"één"} Zoë', 'complete']);
-assert.ok(slow.parts >= 3 && slow.took > 700, 'the parts came one by one, not all at the end');
+assert.ok(slow.parts >= 3 && slow.took > 1000, 'the parts came one by one, not all at the end');
 assert.deepEqual([full.status, full.problem], [429, 'complete']);
 assert.match(broken.problem, /Exception$/);
 const halted = await stream('/endless', 2);

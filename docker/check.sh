@@ -19,21 +19,28 @@ APP_VERSION=2.0.0 npm run -s build >/dev/null
 scripts/web-update.sh 2.0.0 debug.pem update
 mv update/web-*.zip update/web.zip && mv update/web-*.zip.sig update/web.zip.sig
 
-echo no | avdmanager create avd -n phone -k "system-images;android-35;google_apis;x86_64" -d pixel_7 >/dev/null
-emulator -avd phone -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect \
-  -camera-back none -cores 2 -memory 2560 >/out/emulator.log 2>&1 &
-timeout 300 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
-for scale in window_animation_scale transition_animation_scale animator_duration_scale; do
-  adb shell settings put global $scale 0.0
-done
-echo "the emulator is on"
-adb install app.apk
 result=0
-WEB_UPDATE=update/web.zip UPDATE_APK=update.apk node "tests/device/$TEST" || result=$?
-if [ $result != 0 ]; then
-  adb exec-out screencap -p >/out/failed.png || true
-  adb logcat -d >/out/phone.log || true
-fi
-rm -rf /out/shots && cp -r shots /out/shots 2>/dev/null || true
-adb emu kill >/dev/null 2>&1 || true
+rm -rf /out/shots
+for android in $ANDROIDS; do
+  rm -rf shots
+  echo no | avdmanager create avd -n "phone-$android" -k "system-images;android-$android;google_apis;x86_64" -d pixel_7 >/dev/null
+  # Without these features, Android 17 keeps crashing on an emulator that has no graphics card.
+  emulator -avd "phone-$android" -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect \
+    -feature GLDirectMem,HasSharedSlotsHostMemoryAllocator -camera-back none -cores 3 -memory 4096 >"/out/emulator-$android.log" 2>&1 &
+  phone=$!
+  timeout 400 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done'
+  for scale in window_animation_scale transition_animation_scale animator_duration_scale; do
+    adb shell settings put global $scale 0.0
+  done
+  echo "the emulator is on, with API level $android"
+  adb install app.apk
+  WEB_UPDATE=update/web.zip UPDATE_APK=update.apk node "tests/device/$TEST" || {
+    result=1
+    adb exec-out screencap -p >"/out/failed-$android.png" || true
+    adb logcat -d >"/out/phone-$android.log" || true
+  }
+  mkdir -p /out/shots && cp -r shots "/out/shots/$android" 2>/dev/null || true
+  adb emu kill >/dev/null 2>&1 || true
+  wait $phone || true
+done
 exit $result

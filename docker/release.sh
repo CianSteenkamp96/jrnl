@@ -8,6 +8,6 @@ export KEYSTORE_FILE KEYSTORE_PASSWORD
 (cd android && ./gradlew :app:assembleRelease --console=plain -q)
 rm -rf "/out/$version" && mkdir "/out/$version"
 cp android/app/build/outputs/apk/release/app-release.apk "/out/$version/jrnl.apk"
-"$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "/out/$version/jrnl.apk" | grep SHA-1
+"$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --print-certs "/out/$version/jrnl.apk" | grep SHA-1
 openssl pkcs12 -in "$KEYSTORE_FILE" -passin env:KEYSTORE_PASSWORD -nodes -nocerts | openssl pkey -out /tmp/key.pem
 scripts/web-update.sh "$version" /tmp/key.pem "/out/$version"

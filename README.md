@@ -37,7 +37,7 @@ The password keeps people out of the app or of the chapters that you lock. It do
 
 ## For developers
 
-TypeScript without a UI framework, wrapped as an Android app with [Capacitor](https://capacitorjs.com). You need Node 22.
+TypeScript without a UI framework, wrapped as an Android app with [Capacitor](https://capacitorjs.com). You need Node 24.
 
 ```sh
 npm ci

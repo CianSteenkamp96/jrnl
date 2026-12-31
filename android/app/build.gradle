@@ -10,7 +10,6 @@ android {
     defaultConfig {
         applicationId "io.github.ciansteenkamp96.jrnl"
         minSdkVersion rootProject.ext.minSdkVersion
-        targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode numbers[0] * 1000000 + numbers[1] * 1000 + numbers[2]
         versionName appVersion
         aaptOptions {
@@ -42,12 +41,6 @@ android {
     }
 }
 
-repositories {
-    flatDir {
-        dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'
-    }
-}
-
 dependencies {
     implementation fileTree(include: ['*.jar'], dir: 'libs')
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
@@ -57,7 +50,6 @@ dependencies {
     implementation "androidx.browser:browser:1.10.0"
     implementation "com.google.android.gms:play-services-auth:22.0.0"
     implementation project(':capacitor-android')
-    implementation project(':capacitor-cordova-android-plugins')
     testImplementation "junit:junit:$junitVersion"
 }
 
