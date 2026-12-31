@@ -1,6 +1,6 @@
 {
   "name": "jrnl",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "private": true,
   "type": "module",
   "description": "JRNL: a plain journal for Android, with chapters, one entry a day, and dictation.",

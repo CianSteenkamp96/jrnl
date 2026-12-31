@@ -38,7 +38,7 @@ test('words that come in after leaving a field go nowhere', async () => {
   const { phone, dictator } = make();
   const { heard, h } = hearer();
   await dictator.start(h, options);
-  phone.emit('state', { listening: true, online: false });
+  phone.emit('state', { listening: true, online: false, ready: true });
   phone.emit('words', { text: 'one', final: true });
   dictator.leave();
   phone.emit('words', { text: 'two', final: true });
@@ -64,7 +64,7 @@ test('leaving before the phone started listening still stops it', async () => {
   await dictator.start(h, options);
   dictator.leave();
   expect(phone.calls).toEqual(['start nl-NL', 'stop']);
-  phone.emit('state', { listening: true, online: true }); // it had already begun, or was waiting for permission
+  phone.emit('state', { listening: true, online: true, ready: true }); // it had already begun, or was waiting for permission
   expect(phone.calls).toEqual(['start nl-NL', 'stop', 'stop']);
   expect(dictator.state.listening).toBe(false);
   expect(heard).toEqual([]);

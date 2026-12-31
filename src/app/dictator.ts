@@ -2,7 +2,10 @@ export type SpeechProblem = 'PERMISSION' | 'OFFLINE' | 'LANGUAGE' | 'BUSY' | 'SI
 export interface SpeechState {
   listening: boolean;
   online: boolean;
+  /** Words are heard from now on. Before that, the phone is still starting. */
+  ready: boolean;
 }
+export const NOT_LISTENING: SpeechState = { listening: false, online: false, ready: false };
 /** What listens on the phone. */
 export interface Recogniser {
   start(options: { language: string; choices: string[] }): Promise<void>;
@@ -20,7 +23,7 @@ export interface Hearer {
 
 /** Passes what the phone hears to whichever field is listening now, and to no other. */
 export class Dictator {
-  state: SpeechState = { listening: false, online: false };
+  state = NOT_LISTENING;
   private hearer: Hearer | null = null;
   private asked = false;
 
@@ -54,6 +57,6 @@ export class Dictator {
     this.hearer = null;
     if (this.asked) void this.stop();
     this.asked = false;
-    this.state = { listening: false, online: false };
+    this.state = NOT_LISTENING;
   }
 }

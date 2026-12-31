@@ -209,7 +209,7 @@ test('one entry, asked about by voice', async ({ phone, page }) => {
   await phone.tap('Ask Jurno');
   await phone.tap('Connect ChatGPT');
   await phone.tap('Dictate');
-  await phone.emit('Dictation', 'state', { listening: true, online: false });
+  await phone.emit('Dictation', 'state', { listening: true, online: false, ready: true });
   await phone.emit('Dictation', 'words', { text: 'how did I feel', final: true });
   await expect(phone.field('Question')).toHaveValue('How did I feel');
   await phone.tap('Ask');

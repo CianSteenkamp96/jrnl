@@ -19,7 +19,8 @@ export interface DictationPlugin
   extends Listen<{
     words: { text: string; final: boolean };
     /** `online`: the sound goes to Google, because the phone cannot do this language by itself. */
-    state: { listening: boolean; online: boolean };
+    /** `ready`: words are heard from now on. Starting takes a moment, and what is said before is lost. */
+    state: { listening: boolean; online: boolean; ready: boolean };
     problem: { code: 'PERMISSION' | 'OFFLINE' | 'LANGUAGE' | 'BUSY' | 'SILENCE' | 'FAILED'; detail?: number };
   }> {
   info(): Promise<{ available: boolean; auto: boolean }>;
