@@ -2,6 +2,7 @@ import {
   addFolder,
   changeFolder,
   chapters,
+  colorOf,
   type Folder,
   fillFolder,
   folderOf,
@@ -9,6 +10,7 @@ import {
   restoreFolder,
 } from '../domain/journal';
 import { button, h } from './dom';
+import { colorChoice } from './parts';
 import type { Ui } from './ui';
 
 interface Options {
@@ -17,10 +19,11 @@ interface Options {
   leave?: () => void;
 }
 
-/** The sheet to make a folder, or to change its name and what is in it. */
+/** The sheet to make a folder, or to change its name, its colour and what is in it. */
 export function folderSheet(ui: Ui, folder: Folder | null, { done, leave }: Options = {}) {
   const { store } = ui.services;
   const { journal } = store;
+  let color = colorOf(folder);
   const name = h('input', {
     class: 'field',
     'aria-label': 'Name',
@@ -57,8 +60,8 @@ export function folderSheet(ui: Ui, folder: Folder | null, { done, leave }: Opti
     void store.change((doc, now) => {
       const title = name.value;
       return folder
-        ? changeFolder(doc, folder, { title, put, take }, now)
-        : fillFolder(addFolder(doc, { id, title }, now), id, put, now);
+        ? changeFolder(doc, folder, { title, color, put, take }, now)
+        : fillFolder(addFolder(doc, { id, title, color }, now), id, put, now);
     });
     done?.(id);
   };
@@ -78,6 +81,9 @@ export function folderSheet(ui: Ui, folder: Folder | null, { done, leave }: Opti
       'form',
       { on: { submit: save } },
       name,
+      colorChoice(color, (c) => {
+        color = c;
+      }),
       h(
         'div',
         {},

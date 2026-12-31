@@ -91,10 +91,17 @@ const mergeChapter = (base: Chapter | undefined, older: Chapter, newer: Chapter)
   };
 };
 
-const mergeFolder = (_: Folder | undefined, older: Folder, newer: Folder): Folder => ({
-  ...(alive(older, newer) ?? newer),
-  updatedAt: newer.updatedAt + 1,
-});
+const mergeFolder = (base: Folder | undefined, older: Folder, newer: Folder): Folder => {
+  const survivor = alive(older, newer);
+  if (survivor) return { ...survivor, updatedAt: newer.updatedAt + 1 };
+  const color = base && newer.color === base.color ? older.color : newer.color;
+  return {
+    ...newer,
+    title: base && newer.title === base.title ? older.title : newer.title,
+    ...(color ? { color } : {}),
+    updatedAt: newer.updatedAt + 1,
+  };
+};
 
 /** Writing in a chapter while another device deleted it brings the chapter back. */
 function reviveChapters(merged: Journal, sides: Journal[]): Journal {

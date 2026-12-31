@@ -1,4 +1,4 @@
-import { chapters, chaptersIn, type Folder, folders } from '../../domain/journal';
+import { chapters, chaptersIn, colorOf, type Folder, folders } from '../../domain/journal';
 import { chapterList } from '../chapterList';
 import { chapterSheet } from '../chapterSheet';
 import { button, h, icon, iconButton, onHold } from '../dom';
@@ -24,7 +24,7 @@ export const homeScreen: MakeScreen = (ui) => {
     const strip = button(
       [h('strong', {}, icon('folder'), f.title), h('small', {}, size)],
       () => ui.open(folderScreen(f.id)),
-      { class: 'chapter c-grey' },
+      { class: `chapter c-${colorOf(f)}` },
     );
     return onHold(strip, () => folderSheet(ui, f));
   };

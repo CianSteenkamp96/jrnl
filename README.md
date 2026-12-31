@@ -13,7 +13,7 @@ Open the file when it is downloaded. The first time, Android asks whether your b
 ## What it does
 
 - **Chapters** have a title and a colour, which you can change at any time.
-- **Folders** to group chapters, if you want.
+- **Folders** to group chapters, if you want, also with a colour.
 - **One entry per chapter per day.** What you add later that day joins the same entry. Older entries can be edited, or given another date.
 - **Dictation** in English, Afrikaans and Dutch, on the phone itself where it can.
 - **Import from ColorNote**, one note at a time, with a preview.

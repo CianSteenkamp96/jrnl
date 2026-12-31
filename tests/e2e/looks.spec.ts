@@ -28,7 +28,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await phone.tap('Back');
     await phone.tap('Chapter options');
     await shot('4-colour');
-    await phone.tap('Cancel').catch(() => phone.emit('App', 'backButton'));
+    await phone.emit('App', 'backButton');
     await phone.tap('Delete chapter');
     await shot('4-delete');
     await phone.tap('Cancel');
@@ -39,6 +39,7 @@ for (const colorScheme of ['light', 'dark'] as const) {
     await phone.tap('New folder');
     await phone.field('Name').fill('Free time');
     await page.getByRole('checkbox', { name: 'Garden' }).check();
+    await page.getByRole('radio', { name: 'Blue' }).click();
     await shot('a-new-folder');
     await phone.tap('Create');
     await shot('a-folder');

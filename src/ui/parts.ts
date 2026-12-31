@@ -10,7 +10,7 @@ import {
   deleteChapter,
   restore,
 } from '../domain/journal';
-import { button, h, icon, iconButton } from './dom';
+import { button, choices, h, icon, iconButton } from './dom';
 import type { Ui } from './ui';
 
 export const bar = (ui: Ui, title: string | HTMLElement, ...actions: HTMLElement[]) =>
@@ -93,6 +93,16 @@ export function binChapter(ui: Ui, { id, title }: Chapter) {
   void ui.services.store.change((doc, now) => (chapterById(doc, id) ? deleteChapter(doc, id, now) : doc));
   binned(ui, `“${title}”`, id);
 }
+
+const capital = (word: string) => word[0]?.toUpperCase() + word.slice(1);
+const colorNames = COLORS.map((c) => [c, capital(c)] as const);
+
+export const colorChoice = (current: Color, pick: (color: Color) => void) =>
+  h(
+    'div',
+    { class: 'colors' },
+    choices('Colour', colorNames, current, pick, () => null),
+  );
 
 /** The colour that has been used least. */
 export function nextColor(ui: Ui): Color {

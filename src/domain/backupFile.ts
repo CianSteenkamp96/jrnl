@@ -16,14 +16,17 @@ const isStr = (x: unknown): x is string => typeof x === 'string';
 const isNum = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);
 const stamped = (r: Obj) => isNum(r.updatedAt) && (r.gone === undefined || r.gone === true);
 
+const colorOk = (x: unknown) => (COLORS as readonly unknown[]).includes(x);
+
 const chapterOk = (key: string, r: Obj) =>
   r.id === key &&
   isStr(r.title) &&
-  (COLORS as readonly unknown[]).includes(r.color) &&
+  colorOk(r.color) &&
   isNum(r.createdAt) &&
   (r.deletedAt === null || isNum(r.deletedAt)) &&
   (r.folderId === undefined || r.folderId === null || isStr(r.folderId));
-const folderOk = (key: string, r: Obj) => r.id === key && isStr(r.title) && isNum(r.createdAt);
+const folderOk = (key: string, r: Obj) =>
+  r.id === key && isStr(r.title) && isNum(r.createdAt) && (r.color === undefined || colorOk(r.color));
 const dayOk = (r: Obj, chapters: Obj) =>
   isStr(r.chapterId) &&
   Object.hasOwn(chapters, r.chapterId) &&
