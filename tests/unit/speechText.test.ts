@@ -13,6 +13,15 @@ test.each([
   ['(', 'maybe', ')', 'maybe'],
   ['Wat?', '’n mens', '', ' ’n Mens'],
   ['x', '   ', '', ''],
+  // After every pause the phone begins with a capital, also in the middle of a sentence.
+  ['It was cold,', 'But we went', '', ' but we went'],
+  ['We like', 'Swimming in the sea.', '', ' swimming in the sea.'],
+  ['And then', "I'm going", '', " I'm going"],
+  ['And then', 'I went', '', ' I went'],
+  ['We meet', 'Monday morning', '', ' Monday morning'],
+  ['It is called', 'JRNL', '', ' JRNL'],
+  ['I saw Anna there and', 'Anna waved', '', ' Anna waved'],
+  ['Hello\n', 'There', '', 'There'],
 ])('after %j, saying %j before %j inserts %j', (before, said, after, expected) =>
   expect(joinSpeech(before, said, after)).toBe(expected),
 );

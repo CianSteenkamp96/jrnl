@@ -1,4 +1,7 @@
-import { hearPart, joinSpeech, type SpokenPart } from '../domain/speechText';
+import { hearPart, joinSpeech, repeated, restAfter, type SpokenPart } from '../domain/speechText';
+
+/** A phone that says everything again hardly goes back further than this many phrases. */
+const MOST_FINISHED = 20;
 
 interface TextField {
   value: string;
@@ -8,8 +11,21 @@ interface TextField {
 
 /** Puts spoken words into a text field at the cursor, replacing the first guess as the words become clearer. */
 export class SpokenField {
-  private phrase: { before: string; after: string; value: string; parts: SpokenPart[]; at: number } | null =
-    null;
+  private phrase: {
+    before: string;
+    after: string;
+    value: string;
+    parts: SpokenPart[];
+    at: number;
+    /** When its first words came in. */
+    began: number | null;
+    /** The phone began with this again, although it was finished and is in the text already. */
+    repeats: string | null;
+  } | null = null;
+  /** The phrases before this one, as long as nothing else changed the text, and when the last one ended. */
+  private finished: string[] = [];
+  private finishedAt = 0;
+  private finishedValue = '';
 
   constructor(
     private readonly field: TextField,
@@ -24,6 +40,12 @@ export class SpokenField {
   /** The phrase is finished. Blank means: keep what was heard. */
   final(words: string) {
     this.hear(words, true);
+    const said = this.phrase?.parts.map((p) => p.words).join(' ');
+    if (said) {
+      this.finished = [...this.finished, said].slice(-MOST_FINISHED);
+      this.finishedAt = this.now();
+      this.finishedValue = this.field.value;
+    }
     this.phrase = null;
   }
 
@@ -42,12 +64,16 @@ export class SpokenField {
         value,
         parts: [],
         at: 0,
+        began: null,
+        repeats: null,
       };
+      if (value !== this.finishedValue || selectionStart !== selectionEnd) this.finished = [];
     }
     if (!words.trim()) return;
-    const { before, after, at } = this.phrase;
     const now = this.now();
-    this.phrase.parts = hearPart(this.phrase.parts, words, { wait: now - at, final });
+    const fresh = this.withoutRepeat(this.phrase, words, now);
+    const { before, after, at } = this.phrase;
+    if (fresh) this.phrase.parts = hearPart(this.phrase.parts, fresh, { wait: now - at, final });
     this.phrase.at = now;
     const { parts } = this.phrase;
     const head = parts.reduce(
@@ -57,5 +83,17 @@ export class SpokenField {
     this.field.value = head + after;
     this.field.selectionStart = this.field.selectionEnd = head.length;
     this.phrase.value = this.field.value;
+  }
+
+  /** The words without a finished phrase that the phone gives once more. */
+  private withoutRepeat(phrase: NonNullable<SpokenField['phrase']>, words: string, now: number): string {
+    const first = phrase.began === null;
+    phrase.began ??= now;
+    if (!phrase.repeats) {
+      const took = now - (first ? this.finishedAt : phrase.began);
+      phrase.repeats = repeated(this.finished, words, { first, took });
+      if (phrase.repeats) phrase.parts = []; // what came in so far was the beginning of it
+    }
+    return (phrase.repeats && restAfter(words, phrase.repeats)) ?? words;
   }
 }

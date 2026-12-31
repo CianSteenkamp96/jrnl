@@ -1,3 +1,22 @@
+const DAYS_AND_MONTHS =
+  /^(Mon|Tues|Wednes|Thurs|Fri|Satur|Sun)day|^(January|February|March|April|May|June|July|August|September|October|November|December)\b/;
+
+/** The phone begins with a capital after every pause. In the middle of a sentence that is wrong, except for some words. */
+function withoutCapital(words: string, before: string): string {
+  const [first = ''] = words.split(/[^\p{L}\p{N}]/u);
+  const keeps =
+    first === 'I' || /\p{Lu}/u.test(first.slice(1)) || DAYS_AND_MONTHS.test(words) || isName(first, before);
+  return keeps ? words : words.charAt(0).toLowerCase() + words.slice(1);
+}
+/** It has a capital in the middle of an earlier sentence too. */
+const isName = (word: string, text: string) =>
+  text
+    .split(/\s+/)
+    .some(
+      (w, i, all) =>
+        i > 0 && /[\p{L}\p{N},]$/u.test(all[i - 1] ?? '') && w.split(/[^\p{L}\p{N}]/u)[0] === word,
+    );
+
 /** What to insert between `before` and `after` for words that were just spoken: spaces and a capital where needed. */
 export function joinSpeech(before: string, said: string, after: string): string {
   let words = said.trim();
@@ -6,6 +25,7 @@ export function joinSpeech(before: string, said: string, after: string): string 
   // Afrikaans "’n" stays small; the word after it gets the capital.
   if (startsSentence)
     words = words.replace(/^((?:['’]n\s+)?)(\p{L})/u, (_, n: string, c: string) => n + c.toUpperCase());
+  else words = withoutCapital(words, before);
   const spaceBefore = before && !/[\s([{“‘]$/.test(before) && !/^[,.;:!?)]/.test(words) ? ' ' : '';
   const spaceAfter = after && !/^[\s,.;:!?)\]}”]/.test(after) ? ' ' : '';
   return spaceBefore + words + spaceAfter;
@@ -74,16 +94,43 @@ function isBetterGuess(before: string, words: string, wait: number, final: boole
   return changed <= 0.1 && said.length >= old.length && /\s/.test(before.trim());
 }
 
-/** Do these words begin with those, apart from spaces, capitals and points? */
-function startsWith(words: string, those: string): boolean {
-  const wanted = letters(those);
-  let start = '';
-  for (const word of words.split(/\s+/)) {
-    if (start.length >= wanted.length) break;
-    start += letters(word);
+/** Nobody speaks this fast. */
+const LETTER_MS = 25;
+/** Fewer letters than this can easily be said twice. */
+const REPEAT_LETTERS = 10;
+
+/**
+ * Some phones give a finished phrase once more, alone or with the next words behind it. Returns which of the `finished`
+ * phrases these words begin with, or null when somebody may really have said it again.
+ *
+ * `first`: these are the first words since the last phrase was finished. `took`: how long it took to hear them.
+ */
+export function repeated(
+  finished: string[],
+  words: string,
+  { first, took }: { first: boolean; took: number },
+): string | null {
+  for (let i = 0; i < finished.length; i++) {
+    const text = finished.slice(i).join(' ');
+    const length = letters(text).length;
+    const rest = restAfter(words, text);
+    if (rest === null || length < REPEAT_LETTERS || !/\s/.test(text.trim())) continue;
+    const several = i < finished.length - 1;
+    if (several || (first && rest) || took < length * LETTER_MS) return text;
   }
-  return start === wanted;
+  return null;
 }
+
+/** What comes after those words, or null when these do not begin with them. Spaces, capitals and points do not count. */
+export function restAfter(words: string, those: string): string | null {
+  const wanted = letters(those);
+  const all = words.trim().split(/\s+/);
+  let start = '';
+  let i = 0;
+  for (; i < all.length && start.length < wanted.length; i++) start += letters(all[i] as string);
+  return start === wanted ? all.slice(i).join(' ') : null;
+}
+const startsWith = (words: string, those: string) => restAfter(words, those) !== null;
 
 const letters = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, '');
 const lastWord = (text: string) => letters(text.trim().split(/\s+/).at(-1) ?? '');
