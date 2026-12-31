@@ -21,6 +21,19 @@ test('spoken words appear at the cursor and are saved', async ({ phone, page }) 
   await expect(page.locator('.entry')).toContainText('The sun came through');
 });
 
+test('when the phone starts over after a pause, the sentences before it stay', async ({ phone, page }) => {
+  await phone.tap('Dictate');
+  await phone.emit('Dictation', 'state', { listening: true, online: false });
+  await phone.emit('Dictation', 'words', { text: 'We walked to the beach. It was cold.', final: false });
+  await page.clock.fastForward(3000);
+  await phone.emit('Dictation', 'words', { text: 'then', final: false });
+  await phone.emit('Dictation', 'words', { text: 'then we had coffee', final: false });
+  await phone.emit('Dictation', 'words', { text: 'Then we had coffee.', final: true });
+  await expect(phone.field('Entry')).toHaveValue('We walked to the beach. It was cold. Then we had coffee.');
+  await phone.tap('Done');
+  await expect(page.locator('.entry')).toContainText('It was cold. Then we had coffee.');
+});
+
 test('the language can be switched and is remembered', async ({ phone, page }) => {
   await page.getByRole('radio', { name: 'Afrikaans' }).click();
   await phone.tap('Done');
