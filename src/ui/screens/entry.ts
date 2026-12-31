@@ -1,6 +1,6 @@
 import { EntryDraft } from '../../app/entryDraft';
 import { type DateText, isDate, longDate } from '../../domain/dates';
-import { chapterById } from '../../domain/journal';
+import { chapterById, entryOn, writeEntry } from '../../domain/journal';
 import { dictationBar } from '../dictationBar';
 import { button, h, iconButton } from '../dom';
 import { bar, binned } from '../parts';
@@ -15,7 +15,7 @@ export const entryScreen = (at: { chapterId: string; date: DateText; add: boolea
   aboutChapter(
     () => at.chapterId,
     (ui) => {
-      const { store } = ui.services;
+      const { store, lock } = ui.services;
       let binId = '';
       const draft = new EntryDraft(store, at, () => {
         binId = ui.newId();
@@ -67,7 +67,7 @@ export const entryScreen = (at: { chapterId: string; date: DateText; add: boolea
       });
       const remove = async () => {
         clearTimeout(timer);
-        dictation.leave();
+        dictation.leave({ tidy: false });
         draft.text = text.value;
         const had = draft.text.trim() !== '';
         const id = await draft.delete();
@@ -81,7 +81,17 @@ export const entryScreen = (at: { chapterId: string; date: DateText; add: boolea
         askJurno(ui, { chapterId, when: 'dates', from: draft.date, to: draft.date });
       };
 
-      const dictation = dictationBar(ui, text, typed);
+      const dictation = dictationBar(ui, text, typed, {
+        allowed: () => !lock.isLocked(at.chapterId),
+        later: (change) => {
+          const { chapterId, date } = at;
+          const entry = chapterById(store.journal, chapterId) && entryOn(store.journal, chapterId, date);
+          const next = entry && change(entry.text);
+          if (!next) return false;
+          void store.change((doc, now) => writeEntry(doc, chapterId, date, next, now));
+          return true;
+        },
+      });
       show();
       const el = h(
         'div',

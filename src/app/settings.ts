@@ -15,6 +15,8 @@ export type English = keyof typeof ENGLISH;
 export interface SettingValues {
   language: Language;
   english: English;
+  /** Let ChatGPT correct what was dictated. */
+  tidy: boolean;
   /** The Google account that JRNL backs up to, or null. */
   account: string | null;
   lastSync: number | null;
@@ -35,6 +37,7 @@ export class Settings {
     const first: SettingValues = {
       language: 'en',
       english,
+      tidy: false,
       account: null,
       lastSync: null,
       waitingSince: null,

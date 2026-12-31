@@ -1,4 +1,5 @@
 import { hearPart, joinSpeech, repeated, restAfter, type SpokenPart } from '../domain/speechText';
+import type { Spoken } from '../domain/tidy';
 
 /** A phone that says everything again hardly goes back further than this many phrases. */
 const MOST_FINISHED = 20;
@@ -21,11 +22,15 @@ export class SpokenField {
     began: number | null;
     /** The phone began with this again, although it was finished and is in the text already. */
     repeats: string | null;
+    /** The text before everything that was spoken in this place. */
+    from: string;
   } | null = null;
   /** The phrases before this one, as long as nothing else changed the text, and when the last one ended. */
   private finished: string[] = [];
   private finishedAt = 0;
   private finishedValue = '';
+  /** Everything that was spoken in one place, until something else came in between. */
+  private all: Spoken | null = null;
 
   constructor(
     private readonly field: TextField,
@@ -49,6 +54,15 @@ export class SpokenField {
     this.phrase = null;
   }
 
+  /** What was spoken since the last forget(), or null when there is nothing or somebody changed it. */
+  spoken(): Spoken | null {
+    const { all } = this;
+    return all?.said && this.field.value.startsWith(all.before + all.said) ? { ...all } : null;
+  }
+  forget() {
+    this.all = null;
+  }
+
   private hear(words: string, final: boolean) {
     const { value, selectionStart, selectionEnd } = this.field;
     // A sync added something at the end: the phrase goes on where it was.
@@ -58,14 +72,17 @@ export class SpokenField {
     }
     // Somebody typed in between: leave that alone and carry on at the cursor.
     if (this.phrase?.value !== value) {
+      const before = value.slice(0, selectionStart);
+      const goesOn = this.all && before === this.all.before + this.all.said;
       this.phrase = {
-        before: value.slice(0, selectionStart),
+        before,
         after: value.slice(selectionEnd),
         value,
         parts: [],
         at: 0,
         began: null,
         repeats: null,
+        from: goesOn && this.all ? this.all.before : before,
       };
       if (value !== this.finishedValue || selectionStart !== selectionEnd) this.finished = [];
     }
@@ -83,6 +100,8 @@ export class SpokenField {
     this.field.value = head + after;
     this.field.selectionStart = this.field.selectionEnd = head.length;
     this.phrase.value = this.field.value;
+    const { from } = this.phrase;
+    this.all = { before: from, said: head.slice(from.length) };
   }
 
   /** The words without a finished phrase that the phone gives once more. */

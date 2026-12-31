@@ -19,4 +19,5 @@ The same words are used in the app, the code and the documentation.
 | **Data file**       | `jrnl-data.json` in Drive, which devices sync through. An export has the same format.                                                                                     |
 | **Readable file**   | The text file of a chapter in Drive. JRNL writes it and never reads it.                                                                                                   |
 | **Base**            | The journal as this device and Drive last had it in common.                                                                                                               |
+| **Tidy up**         | ChatGPT corrects what was just dictated. Only the spoken words are sent.                                                                                                  |
 | **Interim / final** | Words that speech recognition may still change, and words that it will not.                                                                                               |
