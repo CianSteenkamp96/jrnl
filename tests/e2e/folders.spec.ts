@@ -86,6 +86,24 @@ test('a folder can be renamed, and removed without its chapters', async ({ phone
   await expect(phone.field('Name')).toHaveValue('Hobbies');
 });
 
+test('a folder has a colour, which can be changed', async ({ phone, page }) => {
+  await two(phone);
+  await phone.tap('New folder');
+  await expect(page.getByRole('radio', { name: 'Grey' })).toBeChecked();
+  await phone.field('Name').fill('Free time');
+  await page.getByRole('radio', { name: 'Blue' }).click();
+  await phone.tap('Create');
+  await phone.tap('Back');
+  await expect(phone.button(/^Free time/)).toHaveClass(/c-blue/);
+  await phone.hold(/^Free time/);
+  await expect(page.getByRole('radio', { name: 'Blue' })).toBeChecked();
+  await page.getByRole('radio', { name: 'Red' }).click();
+  await phone.tap('Save');
+  await expect(phone.button(/^Free time/)).toHaveClass(/c-red/);
+  await phone.restart();
+  await expect(phone.button(/^Free time/)).toHaveClass(/c-red/);
+});
+
 test('a sync while the options are open takes nothing away from what is typed', async ({ phone, page }) => {
   const files = await fakeDrive(page);
   await phone.android(() => {

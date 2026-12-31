@@ -2,20 +2,17 @@ import {
   addChapter,
   addFolder,
   type Chapter,
-  COLORS,
   type Color,
   changeChapter,
   folderOf,
   folders,
 } from '../domain/journal';
-import { button, choices, h } from './dom';
-import { binChapter, nextColor, toggle } from './parts';
+import { button, h } from './dom';
+import { binChapter, colorChoice, nextColor, toggle } from './parts';
 import { turnOnLock } from './password';
 import type { Ui } from './ui';
 
 const NEW = 'new';
-const capital = (word: string) => word[0]?.toUpperCase() + word.slice(1);
-const colorNames = COLORS.map((c) => [c, capital(c)] as const);
 
 interface Options {
   /** For a new chapter: the folder it starts in. */
@@ -100,19 +97,9 @@ export function chapterSheet(ui: Ui, chapter: Chapter | null, { folderId, done, 
       'form',
       { on: { submit: save } },
       title,
-      h(
-        'div',
-        { class: 'colors' },
-        choices(
-          'Colour',
-          colorNames,
-          color,
-          (c) => {
-            color = c;
-          },
-          () => null,
-        ),
-      ),
+      colorChoice(color, (c) => {
+        color = c;
+      }),
       h('div', {}, h('label', { class: 'row' }, h('span', {}, 'Folder'), folder), newFolder, lockSwitch),
       h(
         'div',

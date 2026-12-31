@@ -39,13 +39,31 @@ describe('folders', () => {
 
   test('need a title', () => {
     expect(() => j.addFolder(start(), { id: 'x', title: ' ' }, 1)).toThrow(/title/);
-    expect(() => j.renameFolder(start(), 'f', ' ', 1)).toThrow(/title/);
+    expect(() => j.editFolder(start(), 'f', { title: ' ' }, 1)).toThrow(/title/);
   });
 
   test('can be renamed', () => {
-    const doc = j.renameFolder(start(), 'f', 'Hobbies', 3000);
+    const doc = j.editFolder(start(), 'f', { title: 'Hobbies' }, 3000);
     expect(j.folders(doc)[0]).toMatchObject({ title: 'Hobbies', updatedAt: 3000 });
-    expect(j.renameFolder(doc, 'f', 'Hobbies', 4000)).toBe(doc);
+    expect(j.editFolder(doc, 'f', { title: 'Hobbies' }, 4000)).toBe(doc);
+  });
+
+  test('have a colour, which can be changed; grey until one is chosen', () => {
+    expect(j.colorOf(j.folderById(start(), 'f') as j.Folder)).toBe('grey');
+    const doc = j.editFolder(start(), 'f', { color: 'blue' }, 3000);
+    expect(j.folderById(doc, 'f')).toMatchObject({ title: 'Free time', color: 'blue', updatedAt: 3000 });
+    expect(j.editFolder(doc, 'f', { color: 'blue' }, 4000)).toBe(doc);
+    expect(j.editFolder(start(), 'f', { color: 'grey' }, 4000)).toEqual(start());
+    const made = j.addFolder(doc, { id: 'g', title: 'Sport', color: 'red' }, 3000);
+    expect(j.folderById(made, 'g')?.color).toBe('red');
+  });
+
+  test('keep their colour when a removal is undone', () => {
+    const doc = j.editFolder(start(), 'f', { color: 'blue' }, 3000);
+    const folder = j.folderById(doc, 'f') as j.Folder;
+    expect(j.folderById(j.restoreFolder(j.removeFolder(doc, 'f', 4000), folder, 5000), 'f')?.color).toBe(
+      'blue',
+    );
   });
 
   test('filling one takes in what is chosen and lets the rest out', () => {
@@ -100,8 +118,24 @@ describe('folders on two devices', () => {
 
   test('renamed on one and removed on the other: it stays', () => {
     const b = start();
-    const merged = both(b, j.renameFolder(b, 'f', 'Hobbies', 3000), j.removeFolder(b, 'f', 4000));
+    const merged = both(b, j.editFolder(b, 'f', { title: 'Hobbies' }, 3000), j.removeFolder(b, 'f', 4000));
     expect(j.folders(merged).map((f) => f.title)).toEqual(['Hobbies']);
+  });
+
+  test('a name from one and a colour from the other are both kept', () => {
+    const b = start();
+    const named = j.editFolder(b, 'f', { title: 'Hobbies' }, 3000);
+    const blue = j.editFolder(b, 'f', { color: 'blue' }, 4000);
+    expect(j.folders(both(b, named, blue))).toMatchObject([{ title: 'Hobbies', color: 'blue' }]);
+    const later = j.editFolder(b, 'f', { title: 'Hobbies' }, 5000);
+    expect(j.folders(both(b, later, blue))).toMatchObject([{ title: 'Hobbies', color: 'blue' }]);
+  });
+
+  test('back to grey on one, renamed on the other', () => {
+    const b = j.editFolder(start(), 'f', { color: 'blue' }, 2500);
+    const grey = j.editFolder(b, 'f', { color: 'grey' }, 3000);
+    const named = j.editFolder(b, 'f', { title: 'Hobbies' }, 4000);
+    expect(j.colorOf(j.folders(both(b, grey, named))[0] as j.Folder)).toBe('grey');
   });
 
   test('a device with a version before folders does not make them disappear', () => {
@@ -158,27 +192,42 @@ describe('saving what somebody changed, while the journal changed underneath', (
 
   test('chapters that came into a folder meanwhile stay in it', () => {
     let doc = j.editChapter(start(), 'work', { folderId: 'f' }, 3000);
-    doc = j.changeFolder(doc, free(), { title: 'Hobbies', put: [], take: ['garden'] }, 4000);
+    doc = j.changeFolder(doc, free(), { title: 'Hobbies', color: 'grey', put: [], take: ['garden'] }, 4000);
     expect(j.folderById(doc, 'f')?.title).toBe('Hobbies');
     expect(titles(doc, 'f').sort()).toEqual(['Running', 'Work']);
   });
 
   test('a name from elsewhere stays when only the chapters were changed', () => {
-    let doc = j.renameFolder(start(), 'f', 'Hobbies', 3000);
-    doc = j.changeFolder(doc, free(), { title: 'Free time', put: ['work'], take: [] }, 4000);
+    let doc = j.editFolder(start(), 'f', { title: 'Hobbies' }, 3000);
+    doc = j.changeFolder(doc, free(), { title: 'Free time', color: 'grey', put: ['work'], take: [] }, 4000);
     expect([j.folderById(doc, 'f')?.title, titles(doc, 'f').length]).toEqual(['Hobbies', 3]);
+  });
+
+  test('only a new colour changes only the colour, and an old one does not undo it', () => {
+    let doc = j.editFolder(start(), 'f', { title: 'Hobbies' }, 3000);
+    doc = j.changeFolder(doc, free(), { title: 'Free time', color: 'blue', put: [], take: [] }, 4000);
+    expect(j.folderById(doc, 'f')).toMatchObject({ title: 'Hobbies', color: 'blue' });
+    doc = j.changeFolder(doc, free(), { title: 'Sport', color: 'grey', put: [], take: [] }, 5000);
+    expect(j.folderById(doc, 'f')).toMatchObject({ title: 'Sport', color: 'blue' });
   });
 
   test('a folder that was removed meanwhile comes back with the change, and stays away without one', () => {
     const doc = j.removeFolder(start(), 'f', 3000);
-    expect(j.changeFolder(doc, free(), { title: 'Free time', put: [], take: [] }, 4000)).toBe(doc);
-    const back = j.changeFolder(doc, free(), { title: 'Hobbies', put: ['work'], take: [] }, 4000);
+    expect(j.changeFolder(doc, free(), { title: 'Free time', color: 'grey', put: [], take: [] }, 4000)).toBe(
+      doc,
+    );
+    const back = j.changeFolder(
+      doc,
+      free(),
+      { title: 'Hobbies', color: 'grey', put: ['work'], take: [] },
+      4000,
+    );
     expect(j.folderById(back, 'f')?.title).toBe('Hobbies');
     expect(titles(back, 'f')).toHaveLength(3);
   });
 
   test('undoing a removal does not undo a name from elsewhere', () => {
-    const doc = j.renameFolder(start(), 'f', 'Hobbies', 3000);
+    const doc = j.editFolder(start(), 'f', { title: 'Hobbies' }, 3000);
     expect(j.restoreFolder(doc, free(), 4000)).toBe(doc);
   });
 });
@@ -194,12 +243,20 @@ test('a device from before folders that renames a chapter leaves it in its folde
 
 describe('folders in a backup', () => {
   test('read back as they were', () => expect(readBackup(writeBackup(start()))).toEqual(start()));
+  test('with their colour', () => {
+    const doc = j.editFolder(start(), 'f', { color: 'blue' }, 3000);
+    expect(readBackup(writeBackup(doc))).toEqual(doc);
+  });
   test('are not needed', () => {
     const plain = j.addChapter(j.emptyJournal(), { id: 'a', title: 'A', color: 'red' }, 1);
     expect(readBackup(writeBackup(old(plain)))).toEqual(plain);
   });
   test.each([
     ['a folder without a title', (d: j.Journal) => Object.assign(d.folders.f as object, { title: 5 })],
+    [
+      'a folder with an unknown colour',
+      (d: j.Journal) => Object.assign(d.folders.f as object, { color: 'x' }),
+    ],
     ['a folder under another name', (d: j.Journal) => Object.assign(d.folders.f as object, { id: 'g' })],
     [
       'a chapter in something else',

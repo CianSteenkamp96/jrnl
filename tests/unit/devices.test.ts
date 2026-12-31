@@ -70,6 +70,7 @@ async function story(seed: number, sameMoment: boolean) {
         const folder = pick(j.folders(d))?.id;
         if (!folder) return j.addFolder(d, { id, title: id }, now);
         if (roll() < 0.3) return j.removeFolder(d, folder, now);
+        if (roll() < 0.3) return j.editFolder(d, folder, { color: pick(j.COLORS) as j.Color }, now);
         return j.editChapter(d, chapter, { folderId: folder }, now);
       }
       if (what === 'delete') return j.deleteEntry(d, chapter, date, id, now);

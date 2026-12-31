@@ -29,6 +29,8 @@ export interface Folder extends Stamped {
   id: string;
   title: string;
   createdAt: number;
+  /** Not there until somebody chooses one; see colorOf(). */
+  color?: Color;
 }
 export interface Entry extends Stamped {
   chapterId: string;
@@ -100,6 +102,7 @@ export function folderById(doc: Journal, id: string): Folder | null {
   const folder = doc.folders[id];
   return folder && !folder.gone ? folder : null;
 }
+export const colorOf = (folder: Folder | null): Color => folder?.color ?? 'grey';
 /** The folder that a chapter is in. Chapters of a folder that is gone are outside again. */
 export const folderOf = (doc: Journal, { folderId }: Chapter): Folder | null =>
   folderId ? folderById(doc, folderId) : null;
@@ -238,14 +241,32 @@ const putFolder = (doc: Journal, folder: Folder): Journal => ({
   folders: { ...doc.folders, [folder.id]: folder },
 });
 
-export const addFolder = (doc: Journal, { id, title }: { id: string; title: string }, now: number): Journal =>
-  putFolder(doc, { id, title: cleanTitle(title), createdAt: now, updatedAt: now });
+export const addFolder = (
+  doc: Journal,
+  { id, title, color }: { id: string; title: string; color?: Color },
+  now: number,
+): Journal =>
+  putFolder(doc, {
+    id,
+    title: cleanTitle(title),
+    createdAt: now,
+    updatedAt: now,
+    ...(color ? { color } : {}),
+  });
 
-export function renameFolder(doc: Journal, id: string, title: string, now: number): Journal {
+export function editFolder(
+  doc: Journal,
+  id: string,
+  change: { title?: string; color?: Color },
+  now: number,
+): Journal {
   const old = folderById(doc, id);
-  const clean = cleanTitle(title);
-  if (!old || old.title === clean) return doc;
-  return putFolder(doc, { ...old, title: clean, updatedAt: stamp(now, old) });
+  if (!old) return doc;
+  const title = change.title === undefined ? old.title : cleanTitle(change.title);
+  const color = change.color ?? colorOf(old);
+  if (title === old.title && color === colorOf(old)) return doc;
+  const look = change.color ? { color } : {};
+  return putFolder(doc, { ...old, title, ...look, updatedAt: stamp(now, old) });
 }
 
 /** Make these the chapters of a folder: they come in, and what else was in it goes out. */
@@ -274,15 +295,17 @@ export const restoreFolder = (doc: Journal, folder: Folder, now: number): Journa
 export function changeFolder(
   doc: Journal,
   shown: Folder,
-  to: { title: string; put: string[]; take: string[] },
+  to: { title: string; color: Color; put: string[]; take: string[] },
   now: number,
 ): Journal {
-  const renamed = cleanTitle(to.title) !== shown.title;
-  if (!renamed && !to.put.length && !to.take.length) return doc;
-  const there = restoreFolder(doc, shown, now);
-  const named = renamed ? renameFolder(there, shown.id, to.title, now) : there;
-  const inside = chaptersIn(named, shown.id).map((c) => c.id);
-  return fillFolder(named, shown.id, [...inside.filter((id) => !to.take.includes(id)), ...to.put], now);
+  const change = {
+    ...(cleanTitle(to.title) !== shown.title ? { title: to.title } : {}),
+    ...(to.color !== colorOf(shown) ? { color: to.color } : {}),
+  };
+  if (!Object.keys(change).length && !to.put.length && !to.take.length) return doc;
+  const edited = editFolder(restoreFolder(doc, shown, now), shown.id, change, now);
+  const inside = chaptersIn(edited, shown.id).map((c) => c.id);
+  return fillFolder(edited, shown.id, [...inside.filter((id) => !to.take.includes(id)), ...to.put], now);
 }
 
 // ---------- entries
