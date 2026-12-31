@@ -345,6 +345,9 @@ mark {
   padding-left: 9px;
   color: var(--soft);
 }
+.listening .plain {
+  padding: 8px 4px;
+}
 .listening:empty {
   display: none;
 }

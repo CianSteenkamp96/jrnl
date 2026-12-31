@@ -419,3 +419,35 @@ test('whatever a phone gives again, every sentence is there once', () => {
     expect(say(...events), `run ${run}`).toBe(expected[0]?.toUpperCase() + expected.slice(1));
   }
 });
+
+test('knows what was spoken, over several phrases', () => {
+  const f = field('Dear diary.');
+  const s = new SpokenField(f);
+  expect(s.spoken()).toBeNull();
+  s.final('it rained.');
+  s.interim('then we');
+  s.final('');
+  expect(s.spoken()).toEqual({ before: 'Dear diary.', said: ' It rained. Then we' });
+  f.value += '\n\nFrom another device.';
+  expect(s.spoken()?.said).toBe(' It rained. Then we');
+});
+test('what was spoken starts again after typing, and when it was dealt with', () => {
+  const f = field('');
+  const s = new SpokenField(f);
+  s.final('it rained.');
+  f.value = 'It rained. A lot.';
+  f.selectionStart = f.selectionEnd = f.value.length;
+  s.final('then we left');
+  expect(s.spoken()).toEqual({ before: 'It rained. A lot.', said: ' Then we left' });
+  s.forget();
+  expect(s.spoken()).toBeNull();
+  s.final('and ate');
+  expect(s.spoken()?.said).toBe(' and ate');
+});
+test('spoken words that were changed by hand are left alone', () => {
+  const f = field('');
+  const s = new SpokenField(f);
+  s.final('it rained.');
+  f.value = 'It poured.';
+  expect(s.spoken()).toBeNull();
+});

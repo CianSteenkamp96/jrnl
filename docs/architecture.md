@@ -61,6 +61,8 @@ Each guess of the recogniser normally holds the whole phrase, and replaces the g
 
 A recogniser that goes on through pauses can also give a finished phrase again, with the next words behind it. `repeated` recognises that, and only the new words are added. It leaves short words, and sentences that somebody had the time to say again. Each phrase also begins with a capital, which `joinSpeech` makes small in the middle of a sentence, except for `I`, days, months, abbreviations and names that are in the text already.
 
+**Tidying up**, when it is on: once dictation stops, `tidyUp` sends the words that were just spoken (`SpokenField.spoken()`) to the same `ChatModel` as Jurno, and nothing else of the entry. `keepsWords` compares the answer with what was said and refuses one that lost, added or translated words. `replaceSpoken` puts the answer in the place of those words only if they are still there, in the open field or, after Done, in the stored entry. See [decision 10](decisions/0010-tidying-dictation.md).
+
 ## Jurno
 
 A **chat** (`JurnoChat`) gathers the entries it is about, sends them with the question to a `ChatModel`, and grows while the answer comes in. `JurnoChats` holds all of them and keeps them under one key on the phone. They are not part of the journal, so they are not in Drive or in an export ([issue 26](https://github.com/CianSteenkamp96/jrnl/issues/26)). A question that is still waiting when the app closes can be asked again. See [decision 7](decisions/0007-jurno-on-chatgpt.md).

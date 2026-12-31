@@ -218,7 +218,21 @@ function dictationPart(ui: Ui) {
     list.replaceChildren(...rows);
   };
   void check();
-  return [h('label', { class: 'row' }, h('span', {}, 'English accent'), accent), list];
+  const { chatGpt } = ui.services;
+  const tidy = async () => {
+    const on = !(settings.get('tidy') && chatGpt.connected);
+    if (on && !chatGpt.connected) await connectChatGpt(ui);
+    if (on && !chatGpt.connected) return;
+    await settings.set({ tidy: on });
+    ui.refresh();
+  };
+  const tidying = toggle(
+    'Tidy up with ChatGPT',
+    'Corrects full stops, capitals and wrong words when you stop dictating. What you said goes to OpenAI as text, on your own ChatGPT plan. Not in locked chapters.',
+    settings.get('tidy') && chatGpt.connected,
+    () => void tidy(),
+  );
+  return [tidying, h('label', { class: 'row' }, h('span', {}, 'English accent'), accent), list];
 }
 
 function updatePart(ui: Ui) {
@@ -297,9 +311,14 @@ export const settingsScreen: MakeScreen = (ui) => {
   const jurno = h('div');
   let connected = ui.services.chatGpt.connected;
   const showJurno = () => jurno.replaceChildren(...h('div', {}, jurnoPart(ui, showJurno)).childNodes);
+  const dictation = h('div');
+  const tidies = () => ui.services.settings.get('tidy') && ui.services.chatGpt.connected;
+  let tidy = tidies();
+  const showDictation = () => dictation.replaceChildren(...h('div', {}, dictationPart(ui)).childNodes);
   showDrive();
   showLock();
   showJurno();
+  showDictation();
   return {
     el: h(
       'div',
@@ -315,7 +334,7 @@ export const settingsScreen: MakeScreen = (ui) => {
         h('h2', {}, 'Lock'),
         lock,
         h('h2', {}, 'Dictation'),
-        dictationPart(ui),
+        dictation,
         h('h2', {}, 'Your journal'),
         row('Import from ColorNote', 'Share or paste a note', () => ui.open(importScreen(newImport()))),
         row('Bin', inBin ? `${inBin} ${inBin === 1 ? 'thing' : 'things'}, kept for 30 days` : 'Empty', () =>
@@ -335,6 +354,10 @@ export const settingsScreen: MakeScreen = (ui) => {
     changed: () => {
       showDrive();
       showLock();
+      if (tidy !== tidies()) {
+        tidy = tidies();
+        showDictation();
+      }
       if (connected === ui.services.chatGpt.connected) return;
       connected = ui.services.chatGpt.connected;
       showJurno();

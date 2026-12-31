@@ -15,7 +15,7 @@ Open the file when it is downloaded. The first time, Android asks whether your b
 - **Chapters** have a title and a colour, which you can change at any time.
 - **Folders** to group chapters, if you want, also with a colour.
 - **One entry per chapter per day.** What you add later that day joins the same entry. Older entries can be edited, or given another date.
-- **Dictation** in English, Afrikaans and Dutch, on the phone itself where it can.
+- **Dictation** in English, Afrikaans and Dutch, on the phone itself where it can. If you want, ChatGPT corrects what you said when you stop.
 - **Import from ColorNote**, one note at a time, with a preview.
 - **Jurno**, if you want: an AI that answers questions about everything, a folder, a chapter or one entry, and names the entries it got that from. You can have several chats, each with its own title; they are kept on the phone only. It runs on your own ChatGPT Plus or Pro plan.
 - **Google Drive**, if you want: a JRNL folder with a text file per chapter that you can read anywhere, and a data file that keeps your devices the same. The first screen says so when the backup needs attention.
@@ -29,7 +29,7 @@ There are no reminders, streaks or word counts.
 
 The journal is kept on your phone. It only leaves the phone when you sign in to Google Drive, and then it goes straight to your own Drive. JRNL can only see the files that it made there. There is no server in between. More in [Privacy](docs/privacy.md).
 
-When you ask Jurno something, the entries that you ask about go to OpenAI. The app asks OpenAI not to store them. Without a question, nothing goes there.
+When you ask Jurno something, the entries that you ask about go to OpenAI. With **Tidy up with ChatGPT** on in Settings, what you dictate in an entry goes there too, as text and not from locked chapters. The app asks OpenAI not to store any of it. Otherwise nothing goes there.
 
 When you dictate in a language that your phone cannot do by itself, Android sends the sound to Google; the app shows this while it listens. JRNL does not keep recordings. Once a day the app asks GitHub whether there is a newer version, and sends nothing about you.
 
