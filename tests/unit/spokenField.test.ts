@@ -311,3 +311,111 @@ test('whatever is said, with pauses in between, is there once', () => {
     }
   }
 });
+
+/** What the phone says, each at its own moment: [milliseconds after the one before, words, finished]. */
+const say = (...events: [number, string, boolean][]) => {
+  let time = 0;
+  const f = field('');
+  const s = new SpokenField(f, () => time);
+  for (const [wait, words, final] of events) {
+    time += wait;
+    if (final) s.final(words);
+    else s.interim(words);
+  }
+  return f.value;
+};
+
+test('a finished phrase that comes again with more words is not there twice', () => {
+  expect(
+    say(
+      [0, 'And after lunch we', false],
+      [300, 'And after lunch we', true],
+      [900, 'And after lunch we all', false],
+      [300, 'And after lunch we all', true],
+      [1500, 'Went for a swim.', true],
+    ),
+  ).toBe('And after lunch we all went for a swim.');
+});
+test('a finished phrase that comes again at once is not there twice', () => {
+  expect(say([0, 'I am painting the kitchen now.', true], [50, 'I am painting the kitchen now.', true])).toBe(
+    'I am painting the kitchen now.',
+  );
+});
+test('a finished phrase that the phone goes through again, faster than anybody speaks, is not there twice', () => {
+  expect(
+    say(
+      [0, 'We walked to the beach.', true],
+      [50, 'We', false],
+      [50, 'We walked to', false],
+      [50, 'We walked to the beach', false],
+      [900, 'We walked to the beach and swam', false],
+      [500, 'We walked to the beach and swam.', true],
+    ),
+  ).toBe('We walked to the beach. And swam.');
+});
+test('one result with several finished phrases in it adds only what is new', () => {
+  expect(
+    say(
+      [0, 'We walked to the beach.', true],
+      [4000, 'Then we had coffee.', true],
+      [9000, 'We walked to the beach. Then we had coffee. It was good.', true],
+    ),
+  ).toBe('We walked to the beach. Then we had coffee. It was good.');
+});
+test('a sentence that somebody really says twice is there twice', () => {
+  expect(
+    say(
+      [0, 'It was really good.', true],
+      [900, 'It', false],
+      [400, 'It was really', false],
+      [500, 'It was really good.', true],
+    ),
+  ).toBe('It was really good. It was really good.');
+});
+test('short words that come again stay', () => {
+  expect(say([0, 'No', true], [100, 'No no', true])).toBe('No no no');
+});
+test('when what came again turns out to be something else, all of it stays', () => {
+  expect(
+    say(
+      [0, 'It was really good', true],
+      [900, 'It was really good to', false],
+      [300, 'It was a really good day', false],
+      [300, 'It was a really good day.', true],
+    ),
+  ).toBe('It was really good it was a really good day.');
+});
+
+test('whatever a phone gives again, every sentence is there once', () => {
+  const sentences = [
+    'I went to the shop and bought bread',
+    'I went to the shop and bought milk',
+    'then we had coffee with Anna',
+    'yes',
+    'so we stayed in',
+    'it rained all day long',
+    'maybe tomorrow',
+  ];
+  let seed = 7;
+  const upTo = (n: number) => {
+    seed = (seed * 1103515245 + 12345) % 2147483648;
+    return Math.floor((seed / 2147483648) * n);
+  };
+  for (let run = 0; run < 300; run++) {
+    const left = [...sentences];
+    const said = Array.from({ length: 2 + upTo(4) }, () => left.splice(upTo(left.length), 1)[0] as string);
+    const events: [number, string, boolean][] = [];
+    said.forEach((sentence, i) => {
+      const before = said[i - 1] ?? '';
+      // A short word that comes again stays, because people say those twice.
+      const again = before.length > 12 && upTo(2) ? [before] : [];
+      sentence.split(' ').forEach((_, w, all) => {
+        events.push([w ? 250 : 900 + upTo(3000), [...again, ...all.slice(0, w + 1)].join(' '), false]);
+      });
+      events.push([400, [...again, sentence].join(' '), true]);
+      if (sentence.length > 12 && !upTo(3)) events.push([20, sentence, true]);
+    });
+    const expected = said.join(' ');
+    expect(say(...events), `run ${run}`).toBe(expected[0]?.toUpperCase() + expected.slice(1));
+  }
+});

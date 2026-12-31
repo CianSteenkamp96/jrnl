@@ -59,6 +59,8 @@ Android's recogniser normally stops at every pause, and starting it again takes 
 
 Each guess of the recogniser normally holds the whole phrase, and replaces the guess before it. After a pause it can begin again with only the new words, without saying so. `hearPart` in `domain/speechText.ts` tells the two apart by comparing the words and the time in between, and when it cannot be sure it keeps the words: twice is better than gone.
 
+A recogniser that goes on through pauses can also give a finished phrase again, with the next words behind it. `repeated` recognises that, and only the new words are added. It leaves short words, and sentences that somebody had the time to say again. Each phrase also begins with a capital, which `joinSpeech` makes small in the middle of a sentence, except for `I`, days, months, abbreviations and names that are in the text already.
+
 ## Jurno
 
 A **chat** (`JurnoChat`) gathers the entries it is about, sends them with the question to a `ChatModel`, and grows while the answer comes in. `JurnoChats` holds all of them and keeps them under one key on the phone. They are not part of the journal, so they are not in Drive or in an export ([issue 26](https://github.com/CianSteenkamp96/jrnl/issues/26)). A question that is still waiting when the app closes can be asked again. See [decision 7](decisions/0007-jurno-on-chatgpt.md).
